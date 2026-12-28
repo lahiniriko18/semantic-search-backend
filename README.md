@@ -28,15 +28,20 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 │   ├── clean.csv           # généré par build_index.py
 │   └── index.faiss         # généré par build_index.py
 ├── build_index.py          # crée les embeddings et l'index
+├── config.py               # chemins, modèle, limites, origines CORS
+├── search_engine.py        # chargement de l'index et recherche
+├── keyword_engine.py       # recherche par mots-clés (BM25), pour comparaison
+├── schemas.py              # schémas de réponse de l'API
 ├── main.py                 # API FastAPI
 ├── evaluate.py             # évaluation (top-5)
+├── tests/                  # tests de l'API
 ├── requirements.txt
 └── README.md
 ```
 
 ## Prérequis
 
-- Python 3.10 ou plus récent
+- Python 3.12 ou plus récent
 - Une connexion internet **au premier lancement** (téléchargement du modèle, environ 470 Mo)
 
 ## Installation
@@ -66,20 +71,11 @@ python -m pip install -r requirements.txt
 
 L'installation de PyTorch en version CPU évite de télécharger plusieurs Go de bibliothèques CUDA inutiles sans carte graphique NVIDIA.
 
-Contenu de `requirements.txt` :
-
-```
-sentence-transformers
-faiss-cpu
-fastapi
-uvicorn
-pandas
-numpy
-```
+`requirements.txt` ne liste que les dépendances directes (versions figées) ; `httpx` sert aux tests.
 
 ### 3. Préparer les données
 
-Le fichier `data/documents.csv` doit contenir une colonne `texte` (une ligne par document). Un corpus d'exemple de 50 documents est fourni.
+Le fichier `data/documents.csv` doit contenir les colonnes `id` et `texte` (une ligne par document). Un corpus d'exemple de 50 documents est fourni.
 
 ### 4. Construire l'index (une seule fois)
 
@@ -106,8 +102,8 @@ uvicorn main:app --reload
 
 | Paramètre | Description                                 | Défaut      |
 | --------- | ------------------------------------------- | ----------- |
-| `q`       | Requête de recherche (minimum 2 caractères) | obligatoire |
-| `k`       | Nombre de résultats à renvoyer              | 5           |
+| `q`       | Requête de recherche (2 à 500 caractères)   | obligatoire |
+| `k`       | Nombre de résultats à renvoyer (1 à 50)     | 5           |
 
 Exemple :
 
@@ -132,24 +128,36 @@ Réponse :
 
 Le score est une similarité cosinus : plus il est proche de 1, plus le document est pertinent.
 
-Une requête de moins de 2 caractères renvoie une erreur `422`.
+Une valeur hors limites (ou une requête composée uniquement d'espaces) renvoie une erreur `422`.
+
+### `GET /compare`
+
+Mêmes paramètres que `/search`. Renvoie les résultats de la recherche sémantique et ceux d'une recherche classique par mots-clés :
+
+```json
+{
+  "semantique": [{ "texte": "...", "score": 0.533 }],
+  "mots_cles": []
+}
+```
+
+La recherche par mots-clés utilise BM25 : elle ne renvoie que les documents contenant au moins un mot exact de la requête (sans tenir compte des accents, des majuscules ni des mots vides comme « le » ou « de »). Elle ne rapproche pas les pluriels ni les conjugaisons. Son score n'a pas de maximum et **ne se compare pas** au score sémantique.
 
 ## CORS
 
-Le frontend tourne sur un autre port (et un autre dépôt), donc `main.py` doit autoriser son origine :
+Le frontend tourne sur un autre port, donc l'API doit autoriser son origine. Par défaut : `http://localhost:3000` et `http://127.0.0.1:3000`.
 
-```python
-from fastapi.middleware.cors import CORSMiddleware
+Si le frontend est déployé ailleurs, définissez `CORS_ORIGINS` (origines séparées par des virgules) :
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-    allow_methods=["GET"],
-    allow_headers=["*"],
-)
+```bash
+CORS_ORIGINS=https://mon-frontend.example uvicorn main:app
 ```
 
-Si le frontend est déployé ailleurs, ajoutez son URL dans `allow_origins`.
+## Tests
+
+```bash
+python -m unittest
+```
 
 ## Évaluation
 
@@ -157,7 +165,7 @@ Si le frontend est déployé ailleurs, ajoutez son URL dans `allow_origins`.
 python evaluate.py
 ```
 
-Mesure combien de requêtes de test retrouvent le bon document dans le top 5. Comparez le résultat avec une recherche par mots-clés pour montrer l'intérêt des embeddings.
+Mesure, pour la recherche sémantique et pour la recherche par mots-clés, combien de requêtes de test retrouvent le bon document dans le top 5.
 
 Exemples de requêtes à tester :
 
@@ -185,7 +193,7 @@ HF_HUB_OFFLINE=1 uvicorn main:app --reload
 | `error: externally-managed-environment`      | Vous n'êtes pas dans un venv. Créez-en un et activez-le.                                                            |
 | `ModuleNotFoundError: sentence_transformers` | Le venv n'est pas activé, ou les paquets sont installés dans un autre Python. Utilisez `python -m pip install ...`. |
 | `FileNotFoundError: data/index.faiss`        | Lancez d'abord `python build_index.py`.                                                                             |
-| Erreur CORS dans le navigateur               | Vérifiez le middleware CORS dans `main.py`.                                                                         |
+| Erreur CORS dans le navigateur               | Ajoutez l'origine du frontend dans `CORS_ORIGINS`.                                                                         |
 | Téléchargement du modèle très lent           | Laissez finir, ou copiez le dossier `~/.cache/huggingface/` depuis une autre machine.                               |
 | Avertissement « NVIDIA driver too old »      | Sans importance, le calcul se fait sur CPU.                                                                         |
 
