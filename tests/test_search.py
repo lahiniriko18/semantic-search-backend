@@ -1,0 +1,130 @@
+import unittest
+
+import faiss
+import numpy as np
+import pandas as pd
+from fastapi.testclient import TestClient
+
+from config import MAX_QUERY_LENGTH, MAX_RESULT_COUNT
+from keyword_engine import KeywordEngine
+from main import app, get_engine, get_keyword_engine
+from search_engine import SearchEngine
+
+VECTORS = np.array([[1, 0], [0.6, 0.8], [0, 1]], dtype="float32")
+DOCUMENTS = pd.DataFrame({"id": [10, 11, 12], "texte": ["a", "b", "c"]})
+
+
+class FakeModel:
+    """Évite de charger le vrai modèle : toute requête pointe vers « a »."""
+
+    def encode(self, texts: list[str], normalize_embeddings: bool) -> np.ndarray:
+        return np.array([[1, 0]] * len(texts), dtype="float32")
+
+
+def build_index() -> faiss.Index:
+    index = faiss.IndexFlatIP(2)
+    index.add(VECTORS)
+    return index
+
+
+class SearchApiTest(unittest.TestCase):
+    def setUp(self) -> None:
+        engine = SearchEngine(FakeModel(), build_index(), DOCUMENTS)
+        keyword_engine = KeywordEngine(
+            pd.DataFrame({"id": [10, 11], "texte": ["Un chat dort", "Le chien"]})
+        )
+        app.dependency_overrides[get_engine] = lambda: engine
+        app.dependency_overrides[get_keyword_engine] = lambda: keyword_engine
+        self.addCleanup(app.dependency_overrides.clear)
+        # Sans gestionnaire de contexte, le lifespan (vrai modèle) n'est pas exécuté.
+        self.client = TestClient(app)
+
+    def status(self, **params: str | int) -> int:
+        return self.client.get("/search", params=params).status_code
+
+    def test_results_are_sorted_by_score(self) -> None:
+        response = self.client.get("/search", params={"q": "test", "k": 2})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            [{"texte": "a", "score": 1.0}, {"texte": "b", "score": 0.6}],
+        )
+
+    def test_k_above_corpus_size_returns_each_document_once(self) -> None:
+        response = self.client.get("/search", params={"q": "test", "k": 10})
+        self.assertEqual([r["texte"] for r in response.json()], ["a", "b", "c"])
+
+    def test_invalid_k_is_rejected(self) -> None:
+        for k in (-1, 0, MAX_RESULT_COUNT + 1):
+            with self.subTest(k=k):
+                self.assertEqual(self.status(q="test", k=k), 422)
+
+    def test_invalid_query_is_rejected(self) -> None:
+        for q in ("", "a", "    ", "x" * (MAX_QUERY_LENGTH + 1)):
+            with self.subTest(length=len(q)):
+                self.assertEqual(self.status(q=q), 422)
+
+    def test_compare_returns_both_methods(self) -> None:
+        response = self.client.get("/compare", params={"q": "chat", "k": 1})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual([r["texte"] for r in body["semantique"]], ["a"])
+        self.assertEqual([r["texte"] for r in body["mots_cles"]], ["Un chat dort"])
+
+    def test_cors_only_allows_the_frontend(self) -> None:
+        for origin, allowed in (
+            ("http://localhost:3000", "http://localhost:3000"),
+            ("http://evil.example", None),
+        ):
+            with self.subTest(origin=origin):
+                response = self.client.get(
+                    "/search", params={"q": "test"}, headers={"Origin": origin}
+                )
+                self.assertEqual(
+                    response.headers.get("access-control-allow-origin"), allowed
+                )
+
+    def test_home_redirects_to_docs(self) -> None:
+        response = self.client.get("/", follow_redirects=False)
+        self.assertEqual(response.headers["location"], "/docs")
+
+
+class KeywordEngineTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.engine = KeywordEngine(
+            pd.DataFrame(
+                {
+                    "id": [1, 2, 3],
+                    "texte": [
+                        "La planète Terre",
+                        "Protéger la planète",
+                        "Une voiture électrique",
+                    ],
+                }
+            )
+        )
+
+    def found_ids(self, query: str, k: int = 5) -> list[int]:
+        return [match.document_id for match in self.engine.search(query, k)]
+
+    def test_documents_with_more_matching_words_come_first(self) -> None:
+        self.assertEqual(self.found_ids("protéger la planète"), [2, 1])
+        self.assertEqual(self.found_ids("protéger la planète", k=1), [2])
+
+    def test_accents_and_case_are_ignored(self) -> None:
+        self.assertEqual(self.found_ids("ELECTRIQUE"), [3])
+
+    def test_no_common_word_returns_nothing(self) -> None:
+        for query in ("automobile", "la une", "?!"):
+            with self.subTest(query=query):
+                self.assertEqual(self.found_ids(query), [])
+
+
+class SearchEngineTest(unittest.TestCase):
+    def test_desynchronized_index_is_rejected(self) -> None:
+        with self.assertRaises(RuntimeError):
+            SearchEngine(FakeModel(), build_index(), DOCUMENTS.head(2))
+
+
+if __name__ == "__main__":
+    unittest.main()
