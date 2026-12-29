@@ -1,0 +1,5 @@
+# Tout est exclu, sauf les fichiers nécessaires à l'image.
+*
+!requirements.txt
+!*.py
+!data/documents.csv
