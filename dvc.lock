@@ -1,0 +1,95 @@
+schema: '2.0'
+stages:
+  index:
+    cmd: python build_index.py
+    deps:
+    - path: build_index.py
+      hash: md5
+      md5: 0babdcb6cbf52eb7c5d68df5f08db6be
+      size: 1223
+      isexec: true
+    - path: config.py
+      hash: md5
+      md5: 2a783e192fa344da0bbe65bce960bb09
+      size: 1049
+      isexec: true
+    - path: data/documents.csv
+      hash: md5
+      md5: d89077309d411bcca257e215f5034b9b
+      size: 5645
+      isexec: true
+    outs:
+    - path: data/clean.csv
+      hash: md5
+      md5: c9a98dfd9eec29d965f82264edace9ed
+      size: 5589
+      isexec: true
+    - path: data/index.faiss
+      hash: md5
+      md5: b38dd9aedd250d63f28188bad6fca7f1
+      size: 76845
+      isexec: true
+  train:
+    cmd: python train.py
+    deps:
+    - path: data/clean.csv
+      hash: md5
+      md5: c9a98dfd9eec29d965f82264edace9ed
+      size: 5589
+      isexec: true
+    - path: data/index.faiss
+      hash: md5
+      md5: b38dd9aedd250d63f28188bad6fca7f1
+      size: 76845
+      isexec: true
+    - path: data/training_queries.csv
+      hash: md5
+      md5: ce1e16807982d7b3e3004c624deff37f
+      size: 1129
+      isexec: true
+    - path: evaluation.py
+      hash: md5
+      md5: 614df1d3d3013fa4b3ee902811916ac5
+      size: 1885
+      isexec: true
+    - path: hybrid_engine.py
+      hash: md5
+      md5: 9771013e5f8795cca269cf249ccb7e62
+      size: 2122
+      isexec: true
+    - path: keyword_engine.py
+      hash: md5
+      md5: 4ddf011792a64022577ebfd00179b3a6
+      size: 3862
+      isexec: true
+    - path: ranker_training.py
+      hash: md5
+      md5: a1e7c81fc24310e374e22ef586cb9f7b
+      size: 5352
+      isexec: true
+    - path: search_engine.py
+      hash: md5
+      md5: 630e5de951cf42ad579ef013568cac1d
+      size: 3066
+      isexec: true
+    - path: state/feedback.csv
+      hash: md5
+      md5: 87f66dcced1ca9983f6ea52fe4dc7a42
+      size: 23
+      isexec: true
+    - path: train.py
+      hash: md5
+      md5: 61380baac656d7cd7bee941114bbcb66
+      size: 1400
+      isexec: true
+    outs:
+    - path: metrics.json
+      hash: md5
+      md5: b3e9bc27df8b99f952ddfa3c6368b4d8
+      size: 138
+      isexec: true
+    - path: state/ranker.pkl
+      hash: md5
+      md5: 36a9f8c502b1b33797b882cb7e20289e
+      size: 1188
+      isexec: true

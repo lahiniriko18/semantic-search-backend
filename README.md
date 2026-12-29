@@ -39,6 +39,9 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 ├── ranker_training.py      # entraînement et contrôle du classement
 ├── evaluation.py           # requêtes de test et mesures
 ├── train.py                # réentraînement manuel
+├── experiment_tracking.py  # envoi des entraînements à MLflow
+├── dvc.yaml                # étapes reproductibles : index puis entraînement
+├── metrics.json            # derniers scores, écrits par train.py
 ├── main.py                 # API FastAPI
 ├── evaluate.py             # comparaison des trois méthodes
 ├── tests/                  # tests de l'API
@@ -210,6 +213,53 @@ Le modèle retenu est enregistré dans `state/ranker.pkl` (dossier modifiable av
 Pour réentraîner à la main, API arrêtée : `python train.py`.
 
 Limites : l'API doit tourner avec un seul processus, et les avis sont anonymes, donc un même utilisateur peut voter plusieurs fois.
+
+## Suivi avec MLflow et DVC
+
+**MLflow** garde l'historique des entraînements : nombre d'avis, scores, modèle accepté ou refusé. **DVC** versionne les avis, l'index et le modèle : Git ne contient que leur empreinte, pas les requêtes des utilisateurs.
+
+Ces outils s'installent à part, avec un Python 3.11 ou plus récent qui inclut SQLite (`python3 -c "import sqlite3"` ne doit pas afficher d'erreur) :
+
+```bash
+/usr/bin/python3 -m venv ~/venvs/mlops
+~/venvs/mlops/bin/pip install -r requirements-mlops.txt
+```
+
+### Voir les entraînements dans MLflow
+
+Dans un premier terminal, démarrez le serveur, puis ouvrez http://127.0.0.1:5000 :
+
+```bash
+mkdir -p state/mlflow
+MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false ~/venvs/mlops/bin/mlflow server \
+    --host 127.0.0.1 --port 5000 --workers 1 \
+    --backend-store-uri sqlite:///state/mlflow/mlflow.db \
+    --artifacts-destination state/mlflow/artifacts
+```
+
+Dans un second terminal, avec l'environnement de l'API activé :
+
+```bash
+MLFLOW_TRACKING_URI=http://127.0.0.1:5000 uvicorn main:app
+```
+
+`--workers 1` et `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false` limitent la mémoire utilisée à environ 550 Mo.
+
+Chaque réentraînement apparaît dans l'expérience « classement ». Sans `MLFLOW_TRACKING_URI`, ou si le serveur est arrêté, l'API fonctionne normalement mais rien n'est enregistré dans MLflow.
+
+### Enregistrer une version avec DVC
+
+Arrêtez l'API et activez son environnement, puis :
+
+```bash
+~/venvs/mlops/bin/dvc add state/feedback.csv
+~/venvs/mlops/bin/dvc repro
+git add state/feedback.csv.dvc dvc.lock metrics.json
+```
+
+`dvc repro` ne relance que les étapes dont les données ou le code ont changé. `dvc metrics diff` compare les scores avec ceux du dernier commit.
+
+Les fichiers eux-mêmes restent dans `.dvc/cache`, sur votre ordinateur, tant qu'aucun stockage distant n'est configuré (`dvc remote add`). Après un nouveau clone sans stockage distant, lancez `python build_index.py` puis `python train.py` pour les recréer, sans les anciens avis.
 
 ## Évaluation
 

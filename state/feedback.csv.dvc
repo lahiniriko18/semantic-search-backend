@@ -1,0 +1,6 @@
+outs:
+- md5: 87f66dcced1ca9983f6ea52fe4dc7a42
+  size: 23
+  isexec: true
+  hash: md5
+  path: feedback.csv

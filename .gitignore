@@ -13,8 +13,9 @@ __pycache__/
 data/index.faiss
 data/clean.csv
 
-# Avis des utilisateurs et classement appris
-state/
+# Avis, classement appris et historique MLflow : seules les empreintes DVC sont versionnées
+state/*
+!state/*.dvc
 
 # Cache des modèles (au cas où il serait téléchargé dans le projet)
 models/
