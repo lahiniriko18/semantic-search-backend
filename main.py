@@ -15,7 +15,7 @@ from config import (
     MIN_QUERY_LENGTH,
 )
 from keyword_engine import KeywordEngine
-from schemas import ComparisonResult, SearchResult
+from schemas import ComparisonResult, HealthStatus, SearchResult
 from search_engine import Match, SearchEngine
 
 
@@ -79,6 +79,13 @@ def compare(
         semantique=to_results(engine.search(q, k)),
         mots_cles=to_results(keyword_engine.search(q, k)),
     )
+
+
+# Le serveur n'accepte les requêtes qu'une fois l'index et le modèle chargés.
+# `async` évite d'attendre un thread lorsque des recherches les occupent tous.
+@app.get("/health")
+async def health() -> HealthStatus:
+    return HealthStatus()
 
 
 @app.get("/", include_in_schema=False)

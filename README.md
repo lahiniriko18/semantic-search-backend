@@ -143,6 +143,10 @@ Mêmes paramètres que `/search`. Renvoie les résultats de la recherche sémant
 
 La recherche par mots-clés utilise BM25 : elle ne renvoie que les documents contenant au moins un mot exact de la requête (sans tenir compte des accents, des majuscules ni des mots vides comme « le » ou « de »). Elle ne rapproche pas les pluriels ni les conjugaisons. Son score n'a pas de maximum et **ne se compare pas** au score sémantique.
 
+### `GET /health`
+
+Renvoie `{"status": "ok"}` quand l'API est prête, c'est-à-dire une fois l'index et le modèle chargés. Docker s'en sert pour surveiller le conteneur.
+
 ## CORS
 
 Le frontend tourne sur un autre port, donc l'API doit autoriser son origine. Par défaut : `http://localhost:3000` et `http://127.0.0.1:3000`.

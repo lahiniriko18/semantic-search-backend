@@ -84,6 +84,11 @@ class SearchApiTest(unittest.TestCase):
                     response.headers.get("access-control-allow-origin"), allowed
                 )
 
+    def test_health(self) -> None:
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
     def test_home_redirects_to_docs(self) -> None:
         response = self.client.get("/", follow_redirects=False)
         self.assertEqual(response.headers["location"], "/docs")
