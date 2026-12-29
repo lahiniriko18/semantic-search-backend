@@ -2,7 +2,9 @@ import math
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Sequence
 
+import numpy as np
 import pandas as pd
 
 from search_engine import Match
@@ -38,6 +40,10 @@ class KeywordEngine:
 
     def __init__(self, documents: pd.DataFrame) -> None:
         self._documents = documents
+        self._positions = {
+            int(document_id): position
+            for position, document_id in enumerate(documents["id"])
+        }
         self._word_counts = [Counter(tokenize(text)) for text in documents["texte"]]
         self._lengths = [counts.total() for counts in self._word_counts]
         self._average_length = max(sum(self._lengths) / len(self._lengths), 1)
@@ -62,6 +68,26 @@ class KeywordEngine:
             key=lambda item: (-item[0], item[1]),
         )
         return [self._to_match(position, score) for score, position in best[:k]]
+
+    def scores(self, query: str, document_ids: Sequence[int]) -> np.ndarray:
+        """Score BM25 de chacun des documents pour la requête."""
+        words = set(tokenize(query))
+        return np.array(
+            [self._score(words, self._positions[id_]) for id_ in document_ids],
+            dtype=float,
+        )
+
+    def coverage(self, query: str, document_ids: Sequence[int]) -> np.ndarray:
+        """Part des mots de la requête présents dans chacun des documents."""
+        words = set(tokenize(query))
+        return np.array(
+            [
+                len(words & self._word_counts[self._positions[id_]].keys())
+                / max(len(words), 1)
+                for id_ in document_ids
+            ],
+            dtype=float,
+        )
 
     def _score(self, words: set[str], position: int) -> float:
         counts = self._word_counts[position]

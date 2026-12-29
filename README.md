@@ -18,6 +18,7 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 2. Les vecteurs sont stockés dans un index **FAISS** (calculé une seule fois).
 3. À chaque recherche, la requête est transformée en vecteur avec le même modèle.
 4. FAISS renvoie les documents les plus proches (similarité cosinus).
+5. Un modèle **scikit-learn** réordonne les résultats. Il apprend à partir des avis 👍 / 👎 des utilisateurs (voir « Apprentissage »).
 
 ## Structure du projet
 
@@ -25,6 +26,7 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 .
 ├── data/
 │   ├── documents.csv       # corpus de départ (colonnes : id, texte)
+│   ├── training_queries.csv # requêtes de départ pour l'apprentissage
 │   ├── clean.csv           # généré par build_index.py
 │   └── index.faiss         # généré par build_index.py
 ├── build_index.py          # crée les embeddings et l'index
@@ -32,8 +34,13 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 ├── search_engine.py        # chargement de l'index et recherche
 ├── keyword_engine.py       # recherche par mots-clés (BM25), pour comparaison
 ├── schemas.py              # schémas de réponse de l'API
+├── hybrid_engine.py        # classement appris (sens + mots-clés)
+├── feedback_store.py       # enregistrement des avis
+├── ranker_training.py      # entraînement et contrôle du classement
+├── evaluation.py           # requêtes de test et mesures
+├── train.py                # réentraînement manuel
 ├── main.py                 # API FastAPI
-├── evaluate.py             # évaluation (top-5)
+├── evaluate.py             # comparaison des trois méthodes
 ├── tests/                  # tests de l'API
 ├── Dockerfile              # image de l'API, modèle et index inclus
 ├── requirements.txt
@@ -106,6 +113,8 @@ docker run --rm -p 127.0.0.1:8000:8000 semantic-search-api
 
 L'image contient le modèle et l'index : internet n'est nécessaire que pour la construire. Reconstruisez-la après chaque modification de `documents.csv`.
 
+Ajoutez `-v semantic-state:/app/state` à `docker run` pour conserver les avis et le classement appris quand le conteneur est supprimé.
+
 Pour autoriser un frontend déployé ailleurs, ajoutez `-e CORS_ORIGINS=https://mon-frontend.example` à `docker run`.
 
 ## Documentation de l'API
@@ -128,19 +137,29 @@ Réponse :
 ```json
 [
   {
+    "id": 0,
     "texte": "La voiture électrique permet de rouler sans émettre de gaz polluants...",
-    "score": 0.642
+    "score": 0.956
   },
   {
-    "texte": "Le moteur à explosion transforme l'énergie du carburant...",
-    "score": 0.431
+    "id": 26,
+    "texte": "Le recyclage des déchets permet de réutiliser le papier...",
+    "score": 0.351
   }
 ]
 ```
 
-Le score est une similarité cosinus : plus il est proche de 1, plus le document est pertinent.
+Le score est la probabilité de pertinence estimée par le classement appris : plus il est proche de 1, plus le document est pertinent. Si aucun modèle n'a été retenu, c'est la similarité cosinus.
 
 Une valeur hors limites (ou une requête composée uniquement d'espaces) renvoie une erreur `422`.
+
+### `POST /feedback`
+
+Enregistre un avis sur un résultat. Renvoie `204`, ou `404` si le document n'existe pas.
+
+```json
+{ "q": "automobile propre", "id": 0, "utile": true }
+```
 
 ### `GET /compare`
 
@@ -148,7 +167,7 @@ Mêmes paramètres que `/search`. Renvoie les résultats de la recherche sémant
 
 ```json
 {
-  "semantique": [{ "texte": "...", "score": 0.533 }],
+  "semantique": [{ "id": 0, "texte": "...", "score": 0.533 }],
   "mots_cles": []
 }
 ```
@@ -177,13 +196,28 @@ python -m unittest
 
 Les tests utilisent un faux modèle : ni téléchargement ni index ne sont nécessaires. GitHub Actions les lance à chaque pull request, et à chaque push sur `main` ou `develop` (`.github/workflows/ci.yml`).
 
+## Apprentissage
+
+Le modèle d'embedding ne change pas. Ce qui s'entraîne, c'est le **classement** : une régression logistique (scikit-learn) qui combine la similarité cosinus, le score BM25 et la part des mots de la requête présents dans le texte.
+
+1. Au premier démarrage, elle est entraînée sur `data/training_queries.csv`, des requêtes écrites à la main. Les autres candidats de chaque requête sont supposés inutiles.
+2. Chaque avis reçu par `POST /feedback` est ajouté à `state/feedback.csv`.
+3. Tous les 10 avis (`RETRAIN_EVERY`), un nouveau modèle est entraîné en arrière-plan. Un avis compte 5 fois plus qu'un exemple de départ.
+4. Le nouveau modèle ne remplace l'ancien que s'il n'est pas moins bon sur les requêtes de `evaluation.py`, qui ne servent jamais à l'entraînement.
+
+Le modèle retenu est enregistré dans `state/ranker.pkl` (dossier modifiable avec `STATE_DIR`). Ne remplacez jamais ce fichier par un `.pkl` d'origine inconnue : son chargement peut exécuter du code.
+
+Pour réentraîner à la main, API arrêtée : `python train.py`.
+
+Limites : l'API doit tourner avec un seul processus, et les avis sont anonymes, donc un même utilisateur peut voter plusieurs fois.
+
 ## Évaluation
 
 ```bash
 python evaluate.py
 ```
 
-Mesure, pour la recherche sémantique et pour la recherche par mots-clés, combien de requêtes de test retrouvent le bon document dans le top 5.
+Compare les mots-clés, la recherche sémantique et le classement appris : nombre de requêtes dont le bon document est dans le top 5, et rang réciproque moyen (1 si le bon document est toujours premier).
 
 Exemples de requêtes à tester :
 

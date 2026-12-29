@@ -38,7 +38,7 @@ jobs:
 
       # Ces scripts ne sont pas importés par les tests.
       - name: Check scripts
-        run: python -c "import build_index, evaluate"
+        run: python -c "import build_index, evaluate, train"
 
       - name: Test
         run: python -m unittest -v

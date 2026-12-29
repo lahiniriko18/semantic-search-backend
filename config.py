@@ -5,6 +5,15 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 DOCUMENTS_PATH = DATA_DIR / "documents.csv"
 CLEAN_PATH = DATA_DIR / "clean.csv"
 INDEX_PATH = DATA_DIR / "index.faiss"
+TRAINING_QUERIES_PATH = DATA_DIR / "training_queries.csv"
+
+# Données produites pendant l'utilisation : à conserver entre deux déploiements.
+STATE_DIR = Path(os.getenv("STATE_DIR", Path(__file__).resolve().parent / "state"))
+FEEDBACK_PATH = STATE_DIR / "feedback.csv"
+RANKER_PATH = STATE_DIR / "ranker.pkl"
+
+# Nombre de nouveaux avis qui déclenche un réentraînement.
+RETRAIN_EVERY = int(os.getenv("RETRAIN_EVERY", "10"))
 
 MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
 
