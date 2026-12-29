@@ -1,0 +1,3 @@
+# Outils à installer dans un environnement séparé de celui de l'API.
+dvc==3.68.0
+mlflow==3.19.0

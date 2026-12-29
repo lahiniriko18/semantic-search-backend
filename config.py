@@ -11,6 +11,7 @@ TRAINING_QUERIES_PATH = DATA_DIR / "training_queries.csv"
 STATE_DIR = Path(os.getenv("STATE_DIR", Path(__file__).resolve().parent / "state"))
 FEEDBACK_PATH = STATE_DIR / "feedback.csv"
 RANKER_PATH = STATE_DIR / "ranker.pkl"
+METRICS_PATH = Path(__file__).resolve().parent / "metrics.json"
 
 # Nombre de nouveaux avis qui déclenche un réentraînement.
 RETRAIN_EVERY = int(os.getenv("RETRAIN_EVERY", "10"))

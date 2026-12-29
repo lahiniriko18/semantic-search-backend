@@ -12,8 +12,11 @@ from sklearn.preprocessing import StandardScaler
 
 from config import TRAINING_QUERIES_PATH
 from evaluation import TEST_CASES, mean_reciprocal_rank
+from experiment_tracking import log_training
 from feedback_store import Feedback, FeedbackStore
 from hybrid_engine import HybridEngine
+
+FEATURE_NAMES = ("cosinus", "bm25", "couverture")
 
 # Un avis réel compte plus qu'un exemple de départ, en partie supposé.
 FEEDBACK_WEIGHT = 5.0
@@ -84,13 +87,18 @@ class RankerTrainer:
         self._evaluation_cases = evaluation_cases
         self._lock = threading.Lock()
 
+    def load(self) -> bool:
+        """Charge le modèle enregistré, s'il existe."""
+        if not self._ranker_path.exists():
+            return False
+        # Fichier écrit par ce programme : ne jamais y placer un .pkl reçu
+        # d'ailleurs, car son chargement peut exécuter du code.
+        with self._ranker_path.open("rb") as file:
+            self._engine.ranker = pickle.load(file)
+        return True
+
     def load_or_train(self) -> None:
-        if self._ranker_path.exists():
-            # Fichier écrit par ce programme : ne jamais y placer un .pkl reçu
-            # d'ailleurs, car son chargement peut exécuter du code.
-            with self._ranker_path.open("rb") as file:
-                self._engine.ranker = pickle.load(file)
-        else:
+        if not self.load():
             self.retrain()
 
     def retrain(self) -> TrainingReport:
@@ -118,7 +126,28 @@ class RankerTrainer:
             accepted,
         )
         logger.info("Entraînement du classement : %s", report)
+        self._track(report, ranker)
         return report
+
+    def _track(self, report: TrainingReport, ranker: Pipeline) -> None:
+        coefficients = ranker[-1].coef_[0]
+        log_training(
+            params={
+                "poids_avis": FEEDBACK_WEIGHT,
+                "exemples": report.example_count,
+                "avis": report.feedback_count,
+            },
+            metrics={
+                "score_actuel": report.current_score,
+                "score_nouveau": report.new_score,
+                "accepte": float(report.accepted),
+                **{
+                    f"coef_{name}": float(value)
+                    for name, value in zip(FEATURE_NAMES, coefficients, strict=True)
+                },
+            },
+            model_path=self._ranker_path if report.accepted else None,
+        )
 
     def _evaluate(self, engine: HybridEngine) -> float:
         return mean_reciprocal_rank(engine, self._evaluation_cases)

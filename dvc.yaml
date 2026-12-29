@@ -1,0 +1,31 @@
+stages:
+  index:
+    cmd: python build_index.py
+    deps:
+      - build_index.py
+      - config.py
+      - data/documents.csv
+    outs:
+      - data/clean.csv
+      - data/index.faiss
+
+  train:
+    cmd: python train.py
+    deps:
+      - data/clean.csv
+      - data/index.faiss
+      - data/training_queries.csv
+      - evaluation.py
+      - hybrid_engine.py
+      - keyword_engine.py
+      - ranker_training.py
+      - search_engine.py
+      - state/feedback.csv
+      - train.py
+    outs:
+      # Le modèle actuel doit rester en place : le nouveau lui est comparé.
+      - state/ranker.pkl:
+          persist: true
+    metrics:
+      - metrics.json:
+          cache: false
