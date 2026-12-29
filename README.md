@@ -120,6 +120,23 @@ Ajoutez `-v semantic-state:/app/state` à `docker run` pour conserver les avis e
 
 Pour autoriser un frontend déployé ailleurs, ajoutez `-e CORS_ORIGINS=https://mon-frontend.example` à `docker run`.
 
+## Déployer sur Altare
+
+À chaque push sur `develop` (donc à chaque pull request fusionnée), GitHub Actions lance les tests, construit l'image, vérifie qu'elle répond à une recherche, puis la publie sur `ghcr.io/lahiniriko18/semantic-search-backend:latest`.
+
+Dans Altare, choisissez **New app → Docker image** :
+
+| Champ                | Valeur                                                |
+| -------------------- | ----------------------------------------------------- |
+| Image                | `ghcr.io/lahiniriko18/semantic-search-backend:latest` |
+| Port                 | `8000`                                                |
+| Data folder          | `/app/state` (avis et classement appris)              |
+| Start command        | vide : la commande est dans le `Dockerfile`           |
+| Variables            | `CORS_ORIGINS=https://mon-frontend.example`           |
+| Update automatically | activé : Altare cherche une nouvelle image toutes les 15 minutes |
+
+Pour revenir à une version précédente, remplacez `latest` par l'identifiant complet du commit voulu.
+
 ## Documentation de l'API
 
 ### `GET /search`

@@ -42,3 +42,53 @@ jobs:
 
       - name: Test
         run: python -m unittest -v
+
+  # Publie l'image déployée par Altare, seulement si les tests passent.
+  publish:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      # Le cache garde les couches identiques : Altare ne retélécharge que le code modifié.
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,ignore-error=true
+
+      # Une image qui ne démarre pas ne doit jamais être publiée.
+      - name: Test image
+        run: |
+          docker run -d --name api -p 127.0.0.1:8000:8000 "$IMAGE:latest"
+          if ! curl --fail --silent --show-error --retry 45 --retry-delay 2 \
+              --retry-all-errors --max-time 10 "http://127.0.0.1:8000/search?q=vaccin"; then
+            docker logs api
+            exit 1
+          fi
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        run: docker push --all-tags "$IMAGE"
