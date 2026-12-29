@@ -15,7 +15,7 @@ QueryText = Annotated[
 
 
 class HealthStatus(BaseModel):
-    status: Literal["ok"] = "ok"
+    status: Literal["hello world"] = "hello world"
 
 
 class SearchResult(BaseModel):

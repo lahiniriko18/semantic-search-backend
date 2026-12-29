@@ -92,7 +92,7 @@ class SearchApiTest(unittest.TestCase):
     def test_health(self) -> None:
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"status": "ok"})
+        self.assertEqual(response.json(), {"status": "hello world"})
 
     def test_home_redirects_to_docs(self) -> None:
         response = self.client.get("/", follow_redirects=False)

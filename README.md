@@ -197,7 +197,7 @@ La recherche par mots-clés utilise BM25 : elle ne renvoie que les documents con
 
 ### `GET /health`
 
-Renvoie `{"status": "ok"}` quand l'API est prête, c'est-à-dire une fois l'index et le modèle chargés. Docker s'en sert pour surveiller le conteneur.
+Renvoie `{"status": "hello world"}` quand l'API est prête, c'est-à-dire une fois l'index et le modèle chargés. Docker s'en sert pour surveiller le conteneur.
 
 ## Limite de requêtes
 
