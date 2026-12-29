@@ -63,6 +63,28 @@ class RankerTrainingTest(LearningTestCase):
         retrain.assert_not_called()
         self.assertIsNotNone(self.engine.ranker)
 
+    def test_training_is_tracked(self) -> None:
+        for expected_id, accepted in ((11, True), (10, False)):
+            self.engine.ranker = None
+            with self.subTest(accepted=accepted), patch(
+                "ranker_training.log_training"
+            ) as log_training:
+                self.trainer({"chien blanc": {expected_id}}).retrain()
+                tracked = log_training.call_args.kwargs
+                self.assertEqual(tracked["metrics"]["accepte"], float(accepted))
+                self.assertEqual(
+                    tracked["model_path"], self.ranker_path if accepted else None
+                )
+
+    def test_unreachable_mlflow_does_not_stop_training(self) -> None:
+        environment = {"MLFLOW_TRACKING_URI": "http://127.0.0.1:9"}
+        with (
+            patch.dict("os.environ", environment),
+            self.assertLogs("uvicorn.error", "WARNING"),
+        ):
+            report = self.trainer({"chien blanc": {11}}).retrain()
+        self.assertTrue(report.accepted)
+
     def test_feedback_on_removed_documents_is_ignored(self) -> None:
         self.store.add(Feedback("chien", 11, True))
         self.store.add(Feedback("chien", 999, True))
