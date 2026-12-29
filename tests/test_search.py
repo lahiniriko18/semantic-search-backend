@@ -79,7 +79,19 @@ class SearchApiTest(unittest.TestCase):
     def test_cors_only_allows_the_frontend(self) -> None:
         for origin, allowed in (
             ("http://localhost:3000", "http://localhost:3000"),
+            (
+                "https://semantic-search-frontend.vercel.app",
+                "https://semantic-search-frontend.vercel.app",
+            ),
+            (
+                "https://semantic-search-frontend-a1b2.vercel.app",
+                "https://semantic-search-frontend-a1b2.vercel.app",
+            ),
             ("http://evil.example", None),
+            ("https://autre-site.vercel.app", None),
+            ("http://semantic-search-frontend.vercel.app", None),
+            ("https://semantic-search-frontend.vercel.app.evil.example", None),
+            ("https://semantic-search-frontend.evil.example/.vercel.app", None),
         ):
             with self.subTest(origin=origin):
                 response = self.client.get(

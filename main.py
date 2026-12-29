@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
 from config import (
+    CORS_ORIGIN_REGEX,
     CORS_ORIGINS,
     DEFAULT_RESULT_COUNT,
     FEEDBACK_PATH,
@@ -50,6 +51,7 @@ app = FastAPI(title="Moteur de recherche sémantique", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
+    allow_origin_regex=CORS_ORIGIN_REGEX,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )

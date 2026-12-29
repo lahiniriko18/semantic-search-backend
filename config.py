@@ -34,3 +34,9 @@ CORS_ORIGINS = [
     for origin in os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
     if origin.strip()
 ]
+
+# Adresses du frontend sur Vercel. La fin varie : Vercel ajoute un suffixe si le nom
+# est déjà pris, et pour chaque version de test.
+CORS_ORIGIN_REGEX = os.getenv(
+    "CORS_ORIGIN_REGEX", r"https://semantic-search-frontend[a-z0-9-]*\.vercel\.app"
+)
