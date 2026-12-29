@@ -10,14 +10,17 @@ from config import (
     CORS_ORIGINS,
     DEFAULT_RESULT_COUNT,
     FEEDBACK_PATH,
+    FEEDBACK_RATE_LIMIT,
     MAX_RESULT_COUNT,
     RANKER_PATH,
     RETRAIN_EVERY,
+    SEARCH_RATE_LIMIT,
 )
 from feedback_store import Feedback, FeedbackStore
 from hybrid_engine import HybridEngine
 from keyword_engine import KeywordEngine
 from ranker_training import RankerTrainer, load_training_queries
+from rate_limiter import RateLimiter
 from schemas import (
     ComparisonResult,
     FeedbackRequest,
@@ -51,6 +54,10 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
+# Une recherche et une comparaison coûtent le même calcul : compteur commun.
+search_limiter = RateLimiter(SEARCH_RATE_LIMIT)
+feedback_limiter = RateLimiter(FEEDBACK_RATE_LIMIT)
+
 
 def get_engine(request: Request) -> HybridEngine:
     return request.app.state.engine
@@ -76,14 +83,14 @@ def to_results(matches: list[Match]) -> list[SearchResult]:
     ]
 
 
-@app.get("/search")
+@app.get("/search", dependencies=[Depends(search_limiter)])
 def search(
     engine: Engine, q: SearchQuery, k: ResultCount = DEFAULT_RESULT_COUNT
 ) -> list[SearchResult]:
     return to_results(engine.search(q, k))
 
 
-@app.get("/compare")
+@app.get("/compare", dependencies=[Depends(search_limiter)])
 def compare(
     engine: Engine, q: SearchQuery, k: ResultCount = DEFAULT_RESULT_COUNT
 ) -> ComparisonResult:
@@ -93,7 +100,9 @@ def compare(
     )
 
 
-@app.post("/feedback", status_code=204)
+@app.post(
+    "/feedback", status_code=204, dependencies=[Depends(feedback_limiter)]
+)
 def add_feedback(
     feedback: FeedbackRequest,
     background_tasks: BackgroundTasks,

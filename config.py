@@ -16,6 +16,11 @@ METRICS_PATH = Path(__file__).resolve().parent / "metrics.json"
 # Nombre de nouveaux avis qui déclenche un réentraînement.
 RETRAIN_EVERY = int(os.getenv("RETRAIN_EVERY", "10"))
 
+# Requêtes acceptées par minute et par adresse IP. Une classe entière partage souvent
+# la même adresse : à augmenter pour une démonstration en groupe.
+SEARCH_RATE_LIMIT = int(os.getenv("SEARCH_RATE_LIMIT", "60"))
+FEEDBACK_RATE_LIMIT = int(os.getenv("FEEDBACK_RATE_LIMIT", "20"))
+
 MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
 
 MIN_QUERY_LENGTH = 2

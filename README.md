@@ -33,6 +33,7 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 ├── config.py               # chemins, modèle, limites, origines CORS
 ├── search_engine.py        # chargement de l'index et recherche
 ├── keyword_engine.py       # recherche par mots-clés (BM25), pour comparaison
+├── rate_limiter.py         # limite de requêtes par adresse IP
 ├── schemas.py              # schémas de réponse de l'API
 ├── hybrid_engine.py        # classement appris (sens + mots-clés)
 ├── feedback_store.py       # enregistrement des avis
@@ -180,6 +181,26 @@ La recherche par mots-clés utilise BM25 : elle ne renvoie que les documents con
 ### `GET /health`
 
 Renvoie `{"status": "ok"}` quand l'API est prête, c'est-à-dire une fois l'index et le modèle chargés. Docker s'en sert pour surveiller le conteneur.
+
+## Limite de requêtes
+
+Chaque adresse IP a droit, par minute, à 60 recherches (`/search` et `/compare` ensemble) et 20 avis (`/feedback`). Au-delà, l'API renvoie `429`, avec le nombre de secondes à attendre dans l'en-tête `Retry-After`. `/health` n'est pas limité.
+
+Une classe entière partage souvent la même adresse IP. Pour une démonstration en groupe, augmentez les limites :
+
+```bash
+SEARCH_RATE_LIMIT=600 FEEDBACK_RATE_LIMIT=200 uvicorn main:app
+```
+
+Derrière un répartiteur de charge (AWS par exemple), l'API voit l'adresse du répartiteur au lieu de celle du visiteur : tous partageraient la même limite. Indiquez à uvicorn le réseau privé du répartiteur :
+
+```bash
+FORWARDED_ALLOW_IPS=172.31.0.0/16 uvicorn main:app    # plage à adapter à votre réseau
+```
+
+N'utilisez pas `FORWARDED_ALLOW_IPS=*` : un visiteur pourrait inventer son adresse et contourner la limite.
+
+Cette limite freine les abus d'un visiteur, pas une attaque lancée depuis de nombreuses adresses.
 
 ## CORS
 
