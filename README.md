@@ -159,6 +159,8 @@ CORS_ORIGINS=https://mon-frontend.example uvicorn main:app
 python -m unittest
 ```
 
+Les tests utilisent un faux modèle : ni téléchargement ni index ne sont nécessaires. GitHub Actions les lance à chaque pull request, et à chaque push sur `main` ou `develop` (`.github/workflows/ci.yml`).
+
 ## Évaluation
 
 ```bash
