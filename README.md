@@ -35,6 +35,7 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 ├── main.py                 # API FastAPI
 ├── evaluate.py             # évaluation (top-5)
 ├── tests/                  # tests de l'API
+├── Dockerfile              # image de l'API, modèle et index inclus
 ├── requirements.txt
 └── README.md
 ```
@@ -96,6 +97,17 @@ uvicorn main:app --reload
 - API : http://127.0.0.1:8000
 - Documentation interactive (Swagger) : http://127.0.0.1:8000/docs
 
+## Lancer avec Docker
+
+```bash
+docker build -t semantic-search-api .
+docker run --rm -p 127.0.0.1:8000:8000 semantic-search-api
+```
+
+L'image contient le modèle et l'index : internet n'est nécessaire que pour la construire. Reconstruisez-la après chaque modification de `documents.csv`.
+
+Pour autoriser un frontend déployé ailleurs, ajoutez `-e CORS_ORIGINS=https://mon-frontend.example` à `docker run`.
+
 ## Documentation de l'API
 
 ### `GET /search`
@@ -142,6 +154,10 @@ Mêmes paramètres que `/search`. Renvoie les résultats de la recherche sémant
 ```
 
 La recherche par mots-clés utilise BM25 : elle ne renvoie que les documents contenant au moins un mot exact de la requête (sans tenir compte des accents, des majuscules ni des mots vides comme « le » ou « de »). Elle ne rapproche pas les pluriels ni les conjugaisons. Son score n'a pas de maximum et **ne se compare pas** au score sémantique.
+
+### `GET /health`
+
+Renvoie `{"status": "ok"}` quand l'API est prête, c'est-à-dire une fois l'index et le modèle chargés. Docker s'en sert pour surveiller le conteneur.
 
 ## CORS
 
