@@ -2,27 +2,43 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
-from pydantic import StringConstraints
 
 from config import (
     CORS_ORIGINS,
     DEFAULT_RESULT_COUNT,
-    MAX_QUERY_LENGTH,
+    FEEDBACK_PATH,
     MAX_RESULT_COUNT,
-    MIN_QUERY_LENGTH,
+    RANKER_PATH,
+    RETRAIN_EVERY,
 )
+from feedback_store import Feedback, FeedbackStore
+from hybrid_engine import HybridEngine
 from keyword_engine import KeywordEngine
-from schemas import ComparisonResult, HealthStatus, SearchResult
+from ranker_training import RankerTrainer, load_training_queries
+from schemas import (
+    ComparisonResult,
+    FeedbackRequest,
+    HealthStatus,
+    QueryText,
+    SearchResult,
+)
 from search_engine import Match, SearchEngine
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.engine = SearchEngine.load()
-    app.state.keyword_engine = KeywordEngine(app.state.engine.documents)
+    semantic = SearchEngine.load()
+    engine = HybridEngine(semantic, KeywordEngine(semantic.documents))
+    store = FeedbackStore(FEEDBACK_PATH)
+    trainer = RankerTrainer(engine, store, RANKER_PATH, load_training_queries())
+    trainer.load_or_train()
+
+    app.state.engine = engine
+    app.state.feedback_store = store
+    app.state.trainer = trainer
     yield
 
 
@@ -31,54 +47,65 @@ app = FastAPI(title="Moteur de recherche sémantique", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
 
-def get_engine(request: Request) -> SearchEngine:
+def get_engine(request: Request) -> HybridEngine:
     return request.app.state.engine
 
 
-def get_keyword_engine(request: Request) -> KeywordEngine:
-    return request.app.state.keyword_engine
+def get_feedback_store(request: Request) -> FeedbackStore:
+    return request.app.state.feedback_store
+
+
+def get_trainer(request: Request) -> RankerTrainer:
+    return request.app.state.trainer
+
+
+Engine = Annotated[HybridEngine, Depends(get_engine)]
+SearchQuery = Annotated[QueryText, Query(description="Requête en langage naturel")]
+ResultCount = Annotated[int, Query(ge=1, le=MAX_RESULT_COUNT)]
 
 
 def to_results(matches: list[Match]) -> list[SearchResult]:
-    return [SearchResult(texte=match.texte, score=match.score) for match in matches]
-
-
-SearchQuery = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        min_length=MIN_QUERY_LENGTH,
-        max_length=MAX_QUERY_LENGTH,
-    ),
-    Query(description="Requête en langage naturel"),
-]
-ResultCount = Annotated[int, Query(ge=1, le=MAX_RESULT_COUNT)]
+    return [
+        SearchResult(id=match.document_id, texte=match.texte, score=match.score)
+        for match in matches
+    ]
 
 
 @app.get("/search")
 def search(
-    engine: Annotated[SearchEngine, Depends(get_engine)],
-    q: SearchQuery,
-    k: ResultCount = DEFAULT_RESULT_COUNT,
+    engine: Engine, q: SearchQuery, k: ResultCount = DEFAULT_RESULT_COUNT
 ) -> list[SearchResult]:
     return to_results(engine.search(q, k))
 
 
 @app.get("/compare")
 def compare(
-    engine: Annotated[SearchEngine, Depends(get_engine)],
-    keyword_engine: Annotated[KeywordEngine, Depends(get_keyword_engine)],
-    q: SearchQuery,
-    k: ResultCount = DEFAULT_RESULT_COUNT,
+    engine: Engine, q: SearchQuery, k: ResultCount = DEFAULT_RESULT_COUNT
 ) -> ComparisonResult:
     return ComparisonResult(
-        semantique=to_results(engine.search(q, k)),
-        mots_cles=to_results(keyword_engine.search(q, k)),
+        semantique=to_results(engine.semantic.search(q, k)),
+        mots_cles=to_results(engine.keywords.search(q, k)),
     )
+
+
+@app.post("/feedback", status_code=204)
+def add_feedback(
+    feedback: FeedbackRequest,
+    background_tasks: BackgroundTasks,
+    engine: Engine,
+    store: Annotated[FeedbackStore, Depends(get_feedback_store)],
+    trainer: Annotated[RankerTrainer, Depends(get_trainer)],
+) -> None:
+    if not engine.semantic.has_document(feedback.id):
+        raise HTTPException(status_code=404, detail="Document inconnu")
+    count = store.add(Feedback(feedback.q, feedback.id, feedback.utile))
+    if count % RETRAIN_EVERY == 0:
+        background_tasks.add_task(trainer.retrain)
 
 
 # Le serveur n'accepte les requêtes qu'une fois l'index et le modèle chargés.

@@ -6,8 +6,9 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 from config import MAX_QUERY_LENGTH, MAX_RESULT_COUNT
+from hybrid_engine import HybridEngine
 from keyword_engine import KeywordEngine
-from main import app, get_engine, get_keyword_engine
+from main import app, get_engine
 from search_engine import SearchEngine
 
 VECTORS = np.array([[1, 0], [0.6, 0.8], [0, 1]], dtype="float32")
@@ -29,12 +30,13 @@ def build_index() -> faiss.Index:
 
 class SearchApiTest(unittest.TestCase):
     def setUp(self) -> None:
-        engine = SearchEngine(FakeModel(), build_index(), DOCUMENTS)
-        keyword_engine = KeywordEngine(
-            pd.DataFrame({"id": [10, 11], "texte": ["Un chat dort", "Le chien"]})
+        engine = HybridEngine(
+            SearchEngine(FakeModel(), build_index(), DOCUMENTS),
+            KeywordEngine(
+                pd.DataFrame({"id": [10, 11], "texte": ["Un chat dort", "Le chien"]})
+            ),
         )
         app.dependency_overrides[get_engine] = lambda: engine
-        app.dependency_overrides[get_keyword_engine] = lambda: keyword_engine
         self.addCleanup(app.dependency_overrides.clear)
         # Sans gestionnaire de contexte, le lifespan (vrai modèle) n'est pas exécuté.
         self.client = TestClient(app)
@@ -47,7 +49,10 @@ class SearchApiTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.json(),
-            [{"texte": "a", "score": 1.0}, {"texte": "b", "score": 0.6}],
+            [
+                {"id": 10, "texte": "a", "score": 1.0},
+                {"id": 11, "texte": "b", "score": 0.6},
+            ],
         )
 
     def test_k_above_corpus_size_returns_each_document_once(self) -> None:
