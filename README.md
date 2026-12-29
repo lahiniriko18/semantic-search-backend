@@ -223,7 +223,9 @@ Cette limite freine les abus d'un visiteur, pas une attaque lancée depuis de no
 
 Le frontend tourne sur un autre port, donc l'API doit autoriser son origine. Par défaut : `http://localhost:3000` et `http://127.0.0.1:3000`.
 
-Si le frontend est déployé ailleurs, définissez `CORS_ORIGINS` (origines séparées par des virgules) :
+Les adresses Vercel du projet sont aussi autorisées : `https://semantic-search-frontend.vercel.app` et ses variantes avec un suffixe (`semantic-search-frontend-xxxx.vercel.app`). Si le projet porte un autre nom sur Vercel, modifiez `CORS_ORIGIN_REGEX`.
+
+Si le frontend est déployé ailleurs, définissez `CORS_ORIGINS` (origines séparées par des virgules, qui remplacent les adresses locales par défaut) :
 
 ```bash
 CORS_ORIGINS=https://mon-frontend.example uvicorn main:app
