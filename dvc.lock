@@ -10,8 +10,8 @@ stages:
       isexec: true
     - path: config.py
       hash: md5
-      md5: fa5796186bbf08ab9586ff33a31137c2
-      size: 2028
+      md5: d8f2fd8383c1fef644517b9526a9fa0d
+      size: 2164
       isexec: true
     - path: data/documents.csv
       hash: md5
@@ -79,14 +79,14 @@ stages:
       isexec: true
     - path: train.py
       hash: md5
-      md5: 61380baac656d7cd7bee941114bbcb66
-      size: 1400
+      md5: dee5893aaa358e0b81ffb9feb302eb3e
+      size: 1444
       isexec: true
     outs:
     - path: metrics.json
       hash: md5
-      md5: b3e9bc27df8b99f952ddfa3c6368b4d8
-      size: 138
+      md5: 71aa0cde04b3ef0bb931d2a3ec37a612
+      size: 165
       isexec: true
     - path: state/ranker.pkl
       hash: md5

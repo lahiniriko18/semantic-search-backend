@@ -45,6 +45,8 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 ├── build_monitoring_data.py # mesures de référence et de démonstration
 ├── monitor.py              # rapport Evidently
 ├── build_report_site.py    # page web des rapports, publiée par GitHub
+├── version_data.sh         # crée une version DVC en ligne
+├── model_versions.py       # historique des versions, pour le tableau de bord
 ├── dvc.yaml                # étapes reproductibles : index, entraînement, référence
 ├── metrics.json            # derniers scores, écrits par train.py
 ├── main.py                 # API FastAPI
@@ -137,7 +139,7 @@ Dans Altare, choisissez **New app → Docker image** :
 | Port                 | `8000`                                                |
 | Data folder          | `/app/state` (avis et classement appris)              |
 | Start command        | vide : la commande est dans le `Dockerfile`           |
-| Variables            | aucune                                                |
+| Variables            | `EXPORT_TOKEN` (voir « Versions en ligne »)           |
 | Update automatically | **activé** : Altare cherche une nouvelle image toutes les 15 minutes |
 
 Si le job `deploy` échoue, cliquez sur **Redeploy** dans Altare (**Settings → Image**), puis relancez-le.
@@ -187,6 +189,10 @@ Enregistre un avis sur un résultat. Renvoie `204`, ou `404` si le document n'ex
 ```json
 { "q": "automobile propre", "id": 0, "utile": true }
 ```
+
+### `GET /feedback/export`
+
+Renvoie tous les avis en CSV, avec le texte des requêtes. Réservé à DVC : l'en-tête `Authorization: Bearer <EXPORT_TOKEN>` est obligatoire, sinon `403`. Sans variable `EXPORT_TOKEN`, la route est fermée.
 
 ### `GET /compare`
 
@@ -305,7 +311,35 @@ git add state/feedback.csv.dvc dvc.lock metrics.json
 
 `dvc repro` ne relance que les étapes dont les données ou le code ont changé. `dvc metrics diff` compare les scores avec ceux du dernier commit.
 
-Les fichiers eux-mêmes restent dans `.dvc/cache`, sur votre ordinateur, tant qu'aucun stockage distant n'est configuré (`dvc remote add`). Après un nouveau clone sans stockage distant, lancez `python build_index.py` puis `python train.py` pour les recréer, sans les anciens avis.
+### Versions en ligne
+
+Chaque jour, ou à la demande (**Actions → DVC → Run workflow**), GitHub Actions (`.github/workflows/dvc.yml`) :
+
+1. récupère les avis du backend avec `GET /feedback/export` ;
+2. relance `dvc repro train` : le nouveau modèle n'est gardé que s'il n'est pas moins bon que celui de la version précédente ;
+3. envoie les fichiers dans le dépôt **privé** `semantic-search-data` ;
+4. enregistre le code et les empreintes sur la branche `dvc-data`, sans modifier `develop`.
+
+L'onglet « Versions du modèle » du tableau de bord affiche l'historique. Le modèle en ligne ne vient pas de DVC : le backend s'entraîne lui-même avec les mêmes avis.
+
+À régler une fois :
+
+1. Créez le dépôt privé `semantic-search-data`, avec un README.
+2. Créez une clé avec `ssh-keygen -t ed25519 -N "" -C dvc -f ~/.ssh/semantic_data`. Ajoutez `semantic_data.pub` dans **Settings → Deploy keys** de ce dépôt, avec **Allow write access**.
+3. Dans le dépôt du backend, **Settings → Secrets and variables → Actions**, ajoutez `DATA_DEPLOY_KEY` (contenu de `semantic_data`) et `EXPORT_TOKEN` (résultat de `openssl rand -hex 32`).
+4. Dans Altare, ajoutez la variable `EXPORT_TOKEN` avec la même valeur.
+
+Pour récupérer une version sur votre ordinateur :
+
+```bash
+git clone git@github.com:lahiniriko18/semantic-search-data.git ../semantic-search-data
+~/venvs/mlops/bin/dvc remote add --local --default storage "$(realpath ../semantic-search-data)/dvc"
+git fetch origin
+git switch --detach origin/dvc-data    # ou l'identifiant d'une version
+~/venvs/mlops/bin/dvc pull train index state/feedback.csv.dvc
+```
+
+`git switch develop` revient au code actuel.
 
 ## Mesures pour la surveillance
 

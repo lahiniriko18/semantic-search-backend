@@ -23,6 +23,7 @@ def main() -> None:
     metrics = {
         "avis": report.feedback_count,
         "exemples": report.example_count,
+        "modele_remplace": report.accepted,
         "rang_reciproque_moyen": {
             "mots_cles": round(mean_reciprocal_rank(engine.keywords), 3),
             "semantique": round(mean_reciprocal_rank(engine.semantic), 3),
