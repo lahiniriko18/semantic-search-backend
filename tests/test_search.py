@@ -68,6 +68,9 @@ class SearchApiTest(unittest.TestCase):
         self.client.get("/search", params={"q": "a"})  # refusée, donc non mesurée
         content = self.search_log_path.read_text(encoding="utf-8")
         self.assertNotIn("secret", content)
+        response = self.client.get("/monitoring/searches")
+        self.assertEqual(response.text, content)
+        self.assertIn("text/csv", response.headers["content-type"])
         rows = pd.read_csv(self.search_log_path)
         self.assertEqual(
             rows.drop(columns="date").to_dict("records"),
