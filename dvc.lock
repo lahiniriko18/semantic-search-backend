@@ -1,0 +1,132 @@
+schema: '2.0'
+stages:
+  index:
+    cmd: python build_index.py
+    deps:
+    - path: build_index.py
+      hash: md5
+      md5: 0babdcb6cbf52eb7c5d68df5f08db6be
+      size: 1223
+    - path: config.py
+      hash: md5
+      md5: d8f2fd8383c1fef644517b9526a9fa0d
+      size: 2164
+    - path: data/documents.csv
+      hash: md5
+      md5: d89077309d411bcca257e215f5034b9b
+      size: 5645
+    outs:
+    - path: data/clean.csv
+      hash: md5
+      md5: c9a98dfd9eec29d965f82264edace9ed
+      size: 5589
+    - path: data/index.faiss
+      hash: md5
+      md5: c1b4aaa2711d9b8010551053cd5d79c0
+      size: 76845
+  train:
+    cmd: python train.py
+    deps:
+    - path: data/clean.csv
+      hash: md5
+      md5: c9a98dfd9eec29d965f82264edace9ed
+      size: 5589
+    - path: data/index.faiss
+      hash: md5
+      md5: c1b4aaa2711d9b8010551053cd5d79c0
+      size: 76845
+    - path: data/training_queries.csv
+      hash: md5
+      md5: ce1e16807982d7b3e3004c624deff37f
+      size: 1129
+    - path: evaluation.py
+      hash: md5
+      md5: 614df1d3d3013fa4b3ee902811916ac5
+      size: 1885
+    - path: hybrid_engine.py
+      hash: md5
+      md5: 9771013e5f8795cca269cf249ccb7e62
+      size: 2122
+    - path: keyword_engine.py
+      hash: md5
+      md5: d66b06247c46b647fec935bf233fd6e9
+      size: 4096
+    - path: ranker_training.py
+      hash: md5
+      md5: a1e7c81fc24310e374e22ef586cb9f7b
+      size: 5352
+    - path: search_engine.py
+      hash: md5
+      md5: 630e5de951cf42ad579ef013568cac1d
+      size: 3066
+    - path: state/feedback.csv
+      hash: md5
+      md5: 87f66dcced1ca9983f6ea52fe4dc7a42
+      size: 23
+    - path: train.py
+      hash: md5
+      md5: dee5893aaa358e0b81ffb9feb302eb3e
+      size: 1444
+    outs:
+    - path: metrics.json
+      hash: md5
+      md5: 71aa0cde04b3ef0bb931d2a3ec37a612
+      size: 165
+    - path: state/ranker.pkl
+      hash: md5
+      md5: ef73a9fc73099defe04048228ad3e99b
+      size: 1188
+  monitoring_data:
+    cmd: python build_monitoring_data.py
+    deps:
+    - path: build_monitoring_data.py
+      hash: md5
+      md5: b6ae68bb39861b3874dfe72ea9b5ae7c
+      size: 1254
+      isexec: true
+    - path: data/clean.csv
+      hash: md5
+      md5: c9a98dfd9eec29d965f82264edace9ed
+      size: 5589
+      isexec: true
+    - path: data/index.faiss
+      hash: md5
+      md5: b38dd9aedd250d63f28188bad6fca7f1
+      size: 76845
+      isexec: true
+    - path: data/off_topic_queries.csv
+      hash: md5
+      md5: a7b504d55ad978c1d8d4b81977040da8
+      size: 743
+      isexec: true
+    - path: data/training_queries.csv
+      hash: md5
+      md5: ce1e16807982d7b3e3004c624deff37f
+      size: 1129
+      isexec: true
+    - path: evaluation.py
+      hash: md5
+      md5: 614df1d3d3013fa4b3ee902811916ac5
+      size: 1885
+      isexec: true
+    - path: keyword_engine.py
+      hash: md5
+      md5: d66b06247c46b647fec935bf233fd6e9
+      size: 4096
+      isexec: true
+    - path: search_engine.py
+      hash: md5
+      md5: 630e5de951cf42ad579ef013568cac1d
+      size: 3066
+      isexec: true
+    - path: search_log.py
+      hash: md5
+      md5: a76152b52544a5656d2cb0b54e5405b5
+      size: 2686
+      isexec: true
+    outs:
+    - path: data/monitoring
+      hash: md5
+      md5: 3acf2dc456f4ed9077e1f56fab53f3a7.dir
+      size: 1824
+      nfiles: 3

@@ -1,0 +1,10 @@
+{
+  "avis": 0,
+  "exemples": 880,
+  "modele_remplace": true,
+  "rang_reciproque_moyen": {
+    "mots_cles": 0.396,
+    "semantique": 0.889,
+    "appris": 0.896
+  }
+}
