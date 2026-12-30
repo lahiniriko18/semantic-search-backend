@@ -21,6 +21,9 @@ METRICS_PATH = Path(__file__).resolve().parent / "metrics.json"
 # Nombre de nouveaux avis qui déclenche un réentraînement.
 RETRAIN_EVERY = int(os.getenv("RETRAIN_EVERY", "10"))
 
+# Protège l'export des avis, qui contiennent le texte des requêtes. Vide : désactivé.
+EXPORT_TOKEN = os.getenv("EXPORT_TOKEN", "")
+
 # Nombre de mesures publiées pour la surveillance.
 MONITORED_SEARCHES = 1000
 

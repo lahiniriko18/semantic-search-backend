@@ -134,6 +134,25 @@ class FeedbackApiTest(LearningTestCase):
             self.send()
             self.retrain.assert_called_once()
 
+    def test_export_requires_the_token(self) -> None:
+        self.send()
+
+        def export(token: str | None) -> tuple[int, str]:
+            headers = {"Authorization": f"Bearer {token}"} if token is not None else {}
+            response = self.client.get("/feedback/export", headers=headers)
+            return response.status_code, response.text
+
+        with patch("main.EXPORT_TOKEN", "secret"):
+            self.assertEqual(export(None)[0], 403)
+            self.assertEqual(export("faux")[0], 403)
+            status, text = export("secret")
+            self.assertEqual(status, 200)
+            self.assertIn("chien,11,1", text)
+        # Sans jeton configuré, personne ne peut lire les avis.
+        with patch("main.EXPORT_TOKEN", ""):
+            self.assertEqual(export("")[0], 403)
+            self.assertEqual(export(None)[0], 403)
+
     def test_browser_can_send_feedback_from_the_frontend(self) -> None:
         response = self.client.options(
             "/feedback",

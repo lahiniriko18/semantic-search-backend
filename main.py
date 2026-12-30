@@ -1,15 +1,18 @@
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from config import (
     CORS_ORIGIN_REGEX,
     CORS_ORIGINS,
     DEFAULT_RESULT_COUNT,
+    EXPORT_TOKEN,
     FEEDBACK_PATH,
     FEEDBACK_RATE_LIMIT,
     MAX_RESULT_COUNT,
@@ -81,6 +84,18 @@ def get_search_log(request: Request) -> SearchLog:
     return request.app.state.search_log
 
 
+def check_export_token(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+    ],
+) -> None:
+    token = credentials.credentials if credentials else ""
+    # Durée constante : le temps de réponse ne révèle rien du jeton.
+    is_valid = secrets.compare_digest(token.encode(), EXPORT_TOKEN.encode())
+    if not EXPORT_TOKEN or not is_valid:
+        raise HTTPException(status_code=403, detail="Accès refusé")
+
+
 Engine = Annotated[HybridEngine, Depends(get_engine)]
 SearchQuery = Annotated[QueryText, Query(description="Requête en langage naturel")]
 ResultCount = Annotated[int, Query(ge=1, le=MAX_RESULT_COUNT)]
@@ -141,6 +156,19 @@ def add_feedback(
     count = store.add(Feedback(feedback.q, feedback.id, feedback.utile))
     if count % RETRAIN_EVERY == 0:
         background_tasks.add_task(trainer.retrain)
+
+
+# Pour DVC. Privé : les avis contiennent le texte des requêtes.
+@app.get(
+    "/feedback/export",
+    dependencies=[Depends(feedback_limiter), Depends(check_export_token)],
+)
+def export_feedback(
+    store: Annotated[FeedbackStore, Depends(get_feedback_store)],
+) -> Response:
+    return Response(
+        store.export(), media_type="text/csv", headers={"Cache-Control": "no-store"}
+    )
 
 
 # Le serveur n'accepte les requêtes qu'une fois l'index et le modèle chargés.
