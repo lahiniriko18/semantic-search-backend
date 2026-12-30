@@ -43,6 +43,8 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 ├── experiment_tracking.py  # envoi des entraînements à MLflow
 ├── search_log.py           # mesures des recherches, sans leur texte
 ├── build_monitoring_data.py # mesures de référence et de démonstration
+├── monitor.py              # rapport Evidently
+├── build_report_site.py    # page web des rapports, publiée par GitHub
 ├── dvc.yaml                # étapes reproductibles : index, entraînement, référence
 ├── metrics.json            # derniers scores, écrits par train.py
 ├── main.py                 # API FastAPI
@@ -319,6 +321,31 @@ Les fichiers eux-mêmes restent dans `.dvc/cache`, sur votre ordinateur, tant qu
 | `mots_connus`   | Part des mots de la requête présents dans le corpus           |
 
 `python build_monitoring_data.py` calcule les mêmes mesures sur les requêtes de `data/training_queries.csv` (la référence) et sur deux jeux de recherches **simulées**, habituelles et hors sujet. Les résultats sont dans `data/monitoring/`.
+
+## Rapports Evidently
+
+**Evidently** compare ces mesures à la référence et crée un rapport avec des graphiques. Il ne corrige rien : en cas de dérive, il faut ajouter des documents ou revoir le modèle.
+
+### En ligne
+
+https://lahiniriko18.github.io/semantic-search-backend/
+
+GitHub Actions (`.github/workflows/monitoring.yml`) lit les 1000 dernières mesures sur `GET /monitoring/searches`, puis publie la page après chaque déploiement, chaque jour, ou à la demande (**Actions → Monitoring → Run workflow**). Cette adresse de l'API est publique : elle ne contient que des chiffres et des dates.
+
+À régler une fois dans GitHub, dans cet ordre :
+
+1. **Settings → General → Default branch** : `develop`.
+2. **Settings → Pages → Source** : **GitHub Actions**.
+
+### Sur votre ordinateur
+
+```bash
+/usr/bin/python3 -m venv ~/venvs/evidently
+~/venvs/evidently/bin/pip install -r requirements-monitoring.txt
+~/venvs/evidently/bin/python monitor.py data/monitoring/demo_hors_sujet.csv
+```
+
+Ouvrez ensuite `state/rapport.html`. Il faut au moins 20 recherches.
 
 ## Évaluation
 

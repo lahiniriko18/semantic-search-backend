@@ -1,0 +1,4 @@
+# Evidently ne fonctionne pas avec pandas 3, utilisé par l'API, MLflow et DVC :
+# à installer dans son propre environnement.
+evidently==0.7.23
+pandas==2.3.3
