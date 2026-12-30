@@ -108,7 +108,16 @@ jobs:
         env:
           ALTR_VERSION: 0.8.1
           ALTR_INSTALL_DIR: ${{ runner.temp }}/altr
-        run: curl -fsSL https://altare.gg/install.sh | sh
+        # Pas de `curl | sh` : un téléchargement raté passerait pour une réussite.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            curl -fsSL --max-time 60 https://altare.gg/install.sh -o install.sh \
+              && sh install.sh && exit 0
+            echo "Installation $attempt sur 5 échouée."
+            if [ "$attempt" -lt 5 ]; then sleep $((attempt * 10)); fi
+          done
+          echo "::error::Impossible d'installer l'outil Altare."
+          exit 1
 
       - name: Redeploy
         env:
@@ -118,7 +127,14 @@ jobs:
             echo "::error::Le secret ALTARE_TOKEN est absent (voir le README)."
             exit 1
           fi
-          "$RUNNER_TEMP/altr/altr" docker redeploy "$ALTARE_APP"
+          # Altare refuse parfois une demande quand il est surchargé.
+          for attempt in 1 2 3 4 5; do
+            "$RUNNER_TEMP/altr/altr" docker redeploy "$ALTARE_APP" && exit 0
+            echo "Tentative $attempt sur 5 refusée."
+            if [ "$attempt" -lt 5 ]; then sleep $((attempt * 20)); fi
+          done
+          echo "::error::Altare a refusé le déploiement 5 fois."
+          exit 1
 
       # L'ancienne version peut encore répondre : on attend celle de ce commit.
       - name: Wait for the new version
