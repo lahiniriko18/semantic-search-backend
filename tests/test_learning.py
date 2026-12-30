@@ -128,11 +128,16 @@ class FeedbackApiTest(LearningTestCase):
         self.assertEqual(self.store.all(), [])
 
     def test_retraining_starts_after_enough_feedback(self) -> None:
-        with patch("main.RETRAIN_EVERY", 2):
+        with (
+            patch("main.RETRAIN_EVERY", 2),
+            patch("main.request_version") as request_version,
+        ):
             self.send()
             self.retrain.assert_not_called()
+            request_version.assert_not_called()
             self.send()
             self.retrain.assert_called_once()
+            request_version.assert_called_once()
 
     def test_export_requires_the_token(self) -> None:
         self.send()
