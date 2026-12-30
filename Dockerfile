@@ -40,6 +40,10 @@ RUN useradd --system --no-create-home app \
     && mkdir state && chown app state
 USER app
 
+# À la fin : cette valeur change à chaque commit et ne doit pas invalider le cache.
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

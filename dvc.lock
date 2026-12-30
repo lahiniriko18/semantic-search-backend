@@ -10,8 +10,8 @@ stages:
       isexec: true
     - path: config.py
       hash: md5
-      md5: 1b70624395997975167e5a7cfaa4dd0f
-      size: 1590
+      md5: 73b1a621c5b698c7a72a5952e19129ce
+      size: 1712
       isexec: true
     - path: data/documents.csv
       hash: md5

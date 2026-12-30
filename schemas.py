@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints
 
-from config import MAX_QUERY_LENGTH, MIN_QUERY_LENGTH
+from config import APP_VERSION, MAX_QUERY_LENGTH, MIN_QUERY_LENGTH
 
 QueryText = Annotated[
     str,
@@ -16,6 +16,7 @@ QueryText = Annotated[
 
 class HealthStatus(BaseModel):
     status: Literal["hello world"] = "hello world"
+    version: str = APP_VERSION
 
 
 class SearchResult(BaseModel):
