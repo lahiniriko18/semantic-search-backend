@@ -94,8 +94,8 @@ jobs:
       - name: Push image
         run: docker push --all-tags "$IMAGE"
 
-  # Demande à Altare d'installer la nouvelle image. Ce job n'est vert que si la version
-  # de ce commit répond en ligne.
+  # Altare installe lui-même la nouvelle image (« Update automatically », toutes les
+  # 15 minutes). Ce job n'est vert que si la version de ce commit répond en ligne.
   deploy:
     needs: publish
     runs-on: ubuntu-latest
@@ -104,50 +104,6 @@ jobs:
     env:
       HEALTH_URL: https://semantic-search-backend.go.altare.global/health
     steps:
-      # Si la demande échoue, la suite attend : un clic sur Redeploy, ou « Update
-      # automatically », suffit alors à rendre le job vert.
-      - name: Redeploy
-        env:
-          ALTARE_API: https://console.altare.gg/api
-          ALTARE_APP: Semantic search backend
-          ALTARE_TOKEN: ${{ secrets.ALTARE_TOKEN }}
-        run: |
-          fail() {
-            echo "::warning::$1 Cliquez sur Redeploy dans Altare."
-            exit 0
-          }
-          # Appelle l'API : réponse dans response.json, code HTTP dans $code.
-          # Altare refuse parfois une demande quand il est surchargé.
-          call() {
-            for delay in 10 20 40 60 0; do
-              rm -f response.json
-              code=$(printf 'Authorization: Bearer %s' "$ALTARE_TOKEN" |
-                curl --silent --show-error --max-time 60 --header @- --request "$1" \
-                  --output response.json --write-out '%{http_code}' "$ALTARE_API$2") || true
-              case "$code" in
-                2??) return 0 ;;
-                409 | 429 | 5??) echo "$1 : HTTP $code, nouvel essai." ;;
-                *) break ;;
-              esac
-              sleep "$delay"
-            done
-            echo "Réponse d'Altare : $(jq -r '.error? // empty' response.json 2>/dev/null | head -c 300)"
-            return 1
-          }
-
-          [ -n "$ALTARE_TOKEN" ] || fail "Secret ALTARE_TOKEN absent."
-          call GET /api-tokens/self || fail "Altare refuse le jeton (HTTP $code)."
-          team=$(jq -r '.team.id' response.json)
-          call GET "/tenants/$team/servers" || fail "Applications illisibles (HTTP $code)."
-          app=$(jq -r --arg name "$ALTARE_APP" \
-            'first(.items[] | select(.name == $name) | .id) // empty' response.json)
-          [ -n "$app" ] || fail "Application « $ALTARE_APP » introuvable."
-          # Pour une application Docker, « reinstall » télécharge l'image et redéploie.
-          # Le dossier de données (avis, modèle) est conservé.
-          call POST "/tenants/$team/servers/$app/settings/reinstall" ||
-            fail "Altare refuse le déploiement (HTTP $code)."
-          echo "Déploiement demandé."
-
       - name: Wait for the new version
         run: |
           for _ in $(seq 60); do
