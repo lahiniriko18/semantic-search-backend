@@ -330,6 +330,8 @@ Les fichiers eux-mêmes restent dans `.dvc/cache`, sur votre ordinateur, tant qu
 
 https://lahiniriko18.github.io/semantic-search-backend/
 
+La première page est un tableau de bord (`dashboard.py`, `dashboard.html`) : état, valeurs actuelles et normales, évolution, conseil. Chaque onglet mène au rapport Evidently complet.
+
 GitHub Actions (`.github/workflows/monitoring.yml`) lit les 1000 dernières mesures sur `GET /monitoring/searches`, puis publie la page après chaque déploiement, chaque jour, ou à la demande (**Actions → Monitoring → Run workflow**). Cette adresse de l'API est publique : elle ne contient que des chiffres et des dates.
 
 À régler une fois dans GitHub, dans cet ordre :
