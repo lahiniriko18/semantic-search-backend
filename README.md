@@ -313,7 +313,7 @@ git add state/feedback.csv.dvc dvc.lock metrics.json
 
 ### Versions en ligne
 
-Chaque jour, ou à la demande (**Actions → DVC → Run workflow**), GitHub Actions (`.github/workflows/dvc.yml`) :
+Après chaque déploiement, chaque jour, ou à la demande (**Actions → DVC → Run workflow**), GitHub Actions (`.github/workflows/dvc.yml`) :
 
 1. récupère les avis du backend avec `GET /feedback/export` ;
 2. relance `dvc repro train` : le nouveau modèle n'est gardé que s'il n'est pas moins bon que celui de la version précédente ;

@@ -118,9 +118,23 @@ jobs:
           echo "::error::La version $GITHUB_SHA n'est pas en ligne après 30 minutes."
           exit 1
 
-  # Met à jour la page des rapports Evidently avec la version en ligne.
-  monitoring:
+  # Enregistre les avis et le modèle avec DVC.
+  dvc:
     needs: deploy
+    permissions:
+      contents: write
+      # Demandés par le job `dashboard` de dvc.yml, même s'il ne se lance pas ici.
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/dvc.yml
+    secrets:
+      DATA_DEPLOY_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
+      EXPORT_TOKEN: ${{ secrets.EXPORT_TOKEN }}
+
+  # Met à jour le tableau de bord, même si DVC a échoué.
+  monitoring:
+    needs: [deploy, dvc]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     permissions:
       contents: read
       pages: write

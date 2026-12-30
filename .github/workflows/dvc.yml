@@ -1,6 +1,13 @@
 name: DVC
 
 on:
+  # Appelé par ci.yml après chaque déploiement.
+  workflow_call:
+    secrets:
+      DATA_DEPLOY_KEY:
+        required: true
+      EXPORT_TOKEN:
+        required: true
   workflow_dispatch:
   # Ne s'exécute que si ce fichier est sur la branche par défaut du dépôt.
   schedule:
@@ -66,7 +73,7 @@ jobs:
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           bash version_data.sh storage
 
-  # Chaque jour, monitoring.yml se lance déjà tout seul.
+  # Dans les autres cas, monitoring.yml est lancé par ci.yml ou par son horaire.
   dashboard:
     needs: version
     if: github.event_name == 'workflow_dispatch'
