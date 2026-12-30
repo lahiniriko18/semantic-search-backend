@@ -130,7 +130,7 @@ Pour autoriser un frontend déployé ailleurs, ajoutez `-e CORS_ORIGINS=https://
 
 ## Déployer sur Altare
 
-À chaque push sur `develop` (donc à chaque pull request fusionnée), GitHub Actions lance les tests, construit l'image, vérifie qu'elle répond à une recherche, puis la publie sur `ghcr.io/lahiniriko18/semantic-search-backend:latest`. Altare installe ensuite la nouvelle image tout seul. Le job `deploy` attend que `/health` affiche la version de ce commit, pendant 30 minutes au maximum.
+À chaque push sur `develop` (donc à chaque pull request fusionnée), GitHub Actions lance les tests, construit l'image, vérifie qu'elle répond à une recherche, puis la publie sur `ghcr.io/lahiniriko18/semantic-search-backend:latest`. Le job `deploy` demande ensuite à Altare d'installer la nouvelle image, puis attend que `/health` affiche la version de ce commit, pendant 30 minutes au maximum.
 
 Dans Altare, choisissez **New app → Docker image** :
 
@@ -143,7 +143,14 @@ Dans Altare, choisissez **New app → Docker image** :
 | Variables            | `EXPORT_TOKEN`, `DVC_TRIGGER_TOKEN` (voir « Versions en ligne ») |
 | Update automatically | **activé** : Altare cherche une nouvelle image toutes les 15 minutes |
 
-Si le job `deploy` échoue, cliquez sur **Redeploy** dans Altare (**Settings → Image**), puis relancez-le.
+Pour que GitHub puisse redéployer l'application :
+
+1. Dans Altare, **Team → Settings → API tokens**, créez un jeton limité à cette application, avec les droits `servers:view` et `servers:settings`.
+2. Dans GitHub, **Settings → Secrets and variables → Actions**, ajoutez-le sous le nom `ALTARE_TOKEN`.
+
+Le nom de l'application dans Altare doit rester celui de `ALTARE_APP` (`.github/workflows/ci.yml`).
+
+Si Altare refuse la demande, le job affiche un avertissement et continue d'attendre : cliquez sur **Redeploy** dans Altare (**Settings → Image**).
 
 Pour revenir à une version précédente, remplacez `latest` par l'identifiant complet du commit voulu.
 
