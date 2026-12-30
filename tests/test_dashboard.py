@@ -3,7 +3,7 @@ import unittest
 
 import pandas as pd
 
-from dashboard import MAX_POINTS, build_view, render
+from dashboard import MAX_POINTS, build_versions_view, build_view, render
 
 
 def searches(score: float, count: int = 20) -> pd.DataFrame:
@@ -61,6 +61,13 @@ class DashboardTest(unittest.TestCase):
 
     def test_points_are_limited(self):
         self.assertEqual(len(view(searches(0.5, 500))["points"]), MAX_POINTS)
+
+    def test_versions_tell_if_the_last_model_was_kept(self):
+        version = {"id": "abc", "votes": 3, "accepted": True}
+        refused = version | {"accepted": False}
+        self.assertIn("accepté", build_versions_view([version])["headline"])
+        self.assertIn("conservé", build_versions_view([version, refused])["headline"])
+        self.assertEqual(build_versions_view([])["status"], "unavailable")
 
     def test_page_contains_valid_and_escaped_data(self):
         page = render([view(searches(0.5)) | {"title": "</script><b>"}], "aujourd'hui")

@@ -50,6 +50,13 @@ jobs:
             https://semantic-search-backend.go.altare.global/monitoring/searches \
             -o searches.csv || echo "::warning::Mesures en ligne indisponibles."
 
+      # La branche n'existe pas avant la première exécution de dvc.yml.
+      - name: Fetch model versions
+        run: |
+          git fetch --quiet "https://github.com/$GITHUB_REPOSITORY" \
+            dvc-data:refs/remotes/origin/dvc-data \
+            || echo "::notice::Aucune version DVC pour le moment."
+
       - name: Build site
         run: python build_report_site.py searches.csv site
 

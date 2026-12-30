@@ -143,7 +143,8 @@ function verdict(item) {
       "aria-label": "Recherches récoltées" }));
     text.append(el("p", { class: "muted" }, `${item.count} sur ${item.minimum}`));
   } else {
-    text.append(el("p", { class: "muted" }, `${item.note} ${plural(item.count)}.`));
+    text.append(el("p", { class: "muted" },
+      item.versions ? item.note : `${item.note} ${plural(item.count)}.`));
   }
   if (item.report)
     text.append(el("a", { class: "button", href: item.report },
@@ -173,7 +174,7 @@ function measureCard(m) {
 }
 
 /** Points de 0 à 1, avec la valeur normale en pointillés. */
-function chart(title, subtitle, points, normal, isLine) {
+function chart(title, subtitle, points, normal, isLine, reference = "usage normal") {
   // Largeur réelle de la carte : le texte garde sa taille sur téléphone.
   const W = Math.max(view.clientWidth - 42, 240), H = 240, left = 36, right = 16, top = 16, bottom = 28;
   const start = points[0].at, span = points[points.length - 1].at - start;
@@ -249,7 +250,7 @@ function chart(title, subtitle, points, normal, isLine) {
   return el("section", { class: "card" }, el("h2", {}, title),
     el("p", { class: "muted" }, subtitle),
     el("div", { class: "chart" }, plot, tip),
-    el("p", { class: "muted" }, `Pointillés : usage normal (${format(normal, "score")}).`));
+    el("p", { class: "muted" }, `Pointillés : ${reference} (${format(normal, "score")}).`));
 }
 
 function table(item) {
@@ -263,8 +264,29 @@ function table(item) {
         m.changed === null ? "Provisoire" : m.changed ? "A changé" : "Stable"]))))));
 }
 
+function renderVersions(versions) {
+  if (versions.length > 1)
+    view.append(chart("Qualité du modèle",
+      "Score sur les recherches de contrôle, une version par point (1 = parfait).",
+      versions.map((v, i) => ({ value: v.score, at: i, short: formatDay(v.date),
+        label: `${formatDay(v.date)} · ${v.votes} avis` })),
+      versions[versions.length - 1].baseline, true, "sans apprentissage"));
+  const row = (tag, values) => el("tr", {},
+    ...values.map((value) => el(tag, tag === "th" ? { scope: "col" } : {}, value)));
+  view.append(el("section", { class: "card" }, el("h2", {}, "Historique"),
+    el("div", { class: "scroll" }, el("table", {},
+      el("thead", {}, row("th", ["Version", "Date", "Avis", "Score", "Nouveau modèle"])),
+      el("tbody", {}, ...versions.toReversed().map((v) => row("td", [v.id,
+        formatDay(v.date), v.votes, format(v.score, "score"),
+        v.accepted ? "✓ Accepté" : "✕ Refusé"])))))));
+}
+
 function render(item) {
   view.replaceChildren(verdict(item));
+  if (item.versions) {
+    if (item.versions.length) renderVersions(item.versions);
+    return;
+  }
   if (!item.measures.length) return;
   view.append(
     el("div", { class: "measures" }, ...item.measures.map(measureCard)),
