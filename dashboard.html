@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surveillance de la recherche sémantique</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --muted: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11, 11, 11, .1);
+  --series: #257de0; --band: #dcdcdc;
+  --good: #0aac23; --critical: #dc3c3d; --neutral: #767676;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, .1);
+    --series: #338ced; --band: #474747;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 60rem; margin: 0 auto; padding: 2rem 1rem 3rem; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .25rem; text-wrap: balance; }
+h2 { font-size: 1rem; margin: 0; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: .875rem; }
+.card { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 1.25rem; }
+[role=tablist] { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.5rem 0 1rem; }
+[role=tab] { font: inherit; font-size: .9375rem; padding: .5rem 1rem; cursor: pointer;
+  color: var(--ink); background: transparent; border: 1px solid var(--axis);
+  border-radius: 999px; }
+[role=tab][aria-selected=true] { background: var(--ink); color: var(--page);
+  border-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+#view { display: grid; gap: 1rem; }
+.verdict { display: flex; gap: 1rem; align-items: flex-start; }
+.verdict svg { flex: none; width: 2.5rem; height: 2.5rem; }
+.verdict h2 { font-size: 1.5rem; line-height: 1.25; }
+.verdict .text { flex: 1; min-width: 0; display: grid; gap: .5rem; }
+.button { justify-self: start; display: inline-block; margin-top: .25rem;
+  padding: .5rem 1rem; border: 1px solid var(--axis); border-radius: 8px;
+  color: var(--ink); text-decoration: none; font-size: .9375rem; }
+.button:hover { border-color: var(--ink); }
+progress { width: 100%; max-width: 20rem; height: .5rem; accent-color: var(--series); }
+.measures { display: grid; gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+.measure { display: grid; gap: .5rem; align-content: start; }
+.measure header { display: flex; justify-content: space-between; gap: .75rem;
+  align-items: baseline; }
+.state { font-size: .875rem; white-space: nowrap; }
+.measure svg { display: block; width: 100%; }
+.ends { display: flex; justify-content: space-between; font-size: .75rem;
+  padding: 0 2%; }
+.values { display: flex; gap: 1.5rem; align-items: baseline; }
+.values strong { font-size: 1.75rem; line-height: 1.2; font-weight: 600; }
+svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart { position: relative; margin-top: .75rem; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tip { position: absolute; pointer-events: none; background: var(--surface);
+  border: 1px solid var(--axis); border-radius: 8px; padding: .375rem .625rem;
+  font-size: .875rem; white-space: nowrap; transform: translate(-50%, -100%); }
+.tip strong { display: block; }
+.key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .5rem; }
+.key span { display: inline-flex; align-items: center; gap: .5rem; }
+.key i { width: 1.25rem; height: .5rem; border-radius: 4px; background: var(--band); }
+.key i.dot { width: .625rem; height: .625rem; border-radius: 50%;
+  background: var(--series); }
+summary { cursor: pointer; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin-top: .75rem;
+  font-size: .9375rem; }
+th, td { text-align: right; padding: .5rem; border-bottom: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Surveillance de la recherche sémantique</h1>
+  <p class="muted">Compare les recherches récentes à un usage normal.
+    Le texte des recherches n'est jamais enregistré.
+    <span id="updated"></span></p>
+  <div role="tablist" aria-label="Recherches à analyser"></div>
+  <div id="view" role="tabpanel" tabindex="0"></div>
+  <noscript>Activez JavaScript pour afficher le tableau de bord.</noscript>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent);
+const view = document.getElementById("view");
+const tablist = document.querySelector("[role=tablist]");
+const SVG = "http://www.w3.org/2000/svg";
+
+/** Crée un élément. Les textes passent par textContent, jamais par innerHTML. */
+function el(tag, attributes = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attributes = {}, text) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function format(value, unit) {
+  if (unit === "percent")
+    return value.toLocaleString("fr-FR", { style: "percent", maximumFractionDigits: 0 });
+  const digits = unit === "count" ? 1 : 2;
+  return value.toLocaleString("fr-FR",
+    { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+const plural = (count) => `${count} recherche${count > 1 ? "s" : ""}`;
+const formatDay = (iso) => iso.split("-").reverse().slice(0, 2).join("/");
+
+const ICONS = {
+  normal: ["--good", "M12 21l6 6 11-13"],
+  drift: ["--critical", "M20 10v13M20 29v.5"],
+  waiting: ["--neutral", "M20 11v10l6 4"],
+  unavailable: ["--neutral", "M13 20h14"],
+};
+function icon(status) {
+  const [color, path] = ICONS[status];
+  const node = svg("svg", { viewBox: "0 0 40 40", "aria-hidden": "true" });
+  node.append(
+    svg("circle", { cx: 20, cy: 20, r: 20, fill: `var(${color})` }),
+    svg("path", { d: path, fill: "none", stroke: "#fff", "stroke-width": 3.5,
+      "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  return node;
+}
+
+function verdict(item) {
+  const text = el("div", { class: "text" },
+    el("h2", {}, item.headline), el("p", {}, item.advice));
+  if (item.status === "waiting") {
+    text.append(el("progress", { max: item.minimum, value: item.count,
+      "aria-label": "Recherches récoltées" }));
+    text.append(el("p", { class: "muted" }, `${item.count} sur ${item.minimum}`));
+  } else {
+    text.append(el("p", { class: "muted" }, `${item.note} ${plural(item.count)}.`));
+  }
+  if (item.report)
+    text.append(el("a", { class: "button", href: item.report },
+      "Voir le rapport Evidently détaillé"));
+  return el("section", { class: "card verdict" }, icon(item.status), text);
+}
+
+function measureCard(m) {
+  const position = (value) => 6 + (value / m.scale) * 288;
+  const plot = svg("svg", { viewBox: "0 0 300 20", role: "img", "aria-label":
+    `Actuel ${format(m.current, m.unit)}, normal ${format(m.normal, m.unit)}` });
+  plot.append(
+    svg("line", { x1: 6, x2: 294, y1: 10, y2: 10, stroke: "var(--grid)" }),
+    svg("rect", { x: position(m.low), y: 5, height: 10, rx: 4, fill: "var(--band)",
+      width: Math.max(position(m.high) - position(m.low), 4) }),
+    svg("circle", { cx: position(m.current), cy: 10, r: 6, fill: "var(--series)",
+      stroke: "var(--surface)", "stroke-width": 2 }));
+  const ends = el("p", { class: "muted ends" }, el("span", {}, "0"), el("span", {},
+    m.unit === "percent" ? "100\u00a0%" : m.scale.toLocaleString("fr-FR")));
+  const state = m.changed === null ? "Provisoire" : m.changed ? "▲ A changé" : "✓ Stable";
+  return el("section", { class: "card measure" },
+    el("header", {}, el("h2", {}, m.label), el("span", { class: "state" }, state)),
+    el("p", { class: "values" },
+      el("strong", {}, format(m.current, m.unit)),
+      el("span", { class: "muted" }, `normal : ${format(m.normal, m.unit)}`)),
+    el("div", {}, plot, ends), el("p", { class: "muted" }, m.help));
+}
+
+/** Points de 0 à 1, avec la valeur normale en pointillés. */
+function chart(title, subtitle, points, normal, isLine) {
+  // Largeur réelle de la carte : le texte garde sa taille sur téléphone.
+  const W = Math.max(view.clientWidth - 42, 240), H = 240, left = 36, right = 16, top = 16, bottom = 28;
+  const start = points[0].at, span = points[points.length - 1].at - start;
+  const x = (i) => span === 0 ? (left + W - right) / 2
+    : left + 10 + ((points[i].at - start) / span) * (W - left - right - 20);
+  const y = (value) => top + (1 - Math.max(value, 0)) * (H - top - bottom);
+  const plot = svg("svg", { viewBox: `0 0 ${W} ${H}`, tabindex: "0", role: "img",
+    "aria-label": `${title}. Utilisez les flèches pour lire chaque valeur.` });
+  for (const tick of [0, 0.25, 0.5, 0.75, 1]) {
+    plot.append(
+      svg("line", { x1: left, x2: W - right, y1: y(tick), y2: y(tick),
+        stroke: tick ? "var(--grid)" : "var(--axis)" }),
+      svg("text", { x: left - 8, y: y(tick) + 4, "text-anchor": "end" },
+        tick.toLocaleString("fr-FR")));
+  }
+  plot.append(
+    svg("line", { x1: left, x2: W - right, y1: y(normal), y2: y(normal),
+      stroke: "var(--muted)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }));
+  const cursor = svg("line", { y1: top, y2: H - bottom, stroke: "var(--axis)",
+    visibility: "hidden" });
+  plot.append(cursor);
+  if (isLine)
+    plot.append(svg("polyline", { fill: "none", stroke: "var(--series)",
+      "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round",
+      points: points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ") }));
+  const dots = points.map((p, i) => svg("circle", { cx: x(i), cy: y(p.value), r: 5,
+    fill: "var(--series)", stroke: "var(--surface)", "stroke-width": 2 }));
+  plot.append(...dots);
+  const last = points.length - 1;
+  plot.append(svg("text", { x: x(0), y: H - 6,
+    "text-anchor": last ? "start" : "middle" }, points[0].short));
+  if (last) plot.append(svg("text", { x: x(last), y: H - 6, "text-anchor": "end" },
+    points[last].short));
+
+  const tip = el("div", { class: "tip", hidden: "" });
+  let active = -1;
+  function show(index) {
+    if (active >= 0) dots[active].setAttribute("r", 5);
+    active = index;
+    if (index < 0) {
+      tip.hidden = true;
+      cursor.setAttribute("visibility", "hidden");
+      return;
+    }
+    const point = points[index];
+    dots[index].setAttribute("r", 7);
+    cursor.setAttribute("x1", x(index));
+    cursor.setAttribute("x2", x(index));
+    cursor.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("strong", {}, format(point.value, "score")), point.label);
+    tip.hidden = false;
+    // Garde l'infobulle dans la carte, même sur les points du bord.
+    const width = plot.clientWidth, half = tip.offsetWidth / 2;
+    const center = (x(index) / W) * width;
+    tip.style.left = `${Math.min(Math.max(center, half), Math.max(width - half, half))}px`;
+    tip.style.top = `${(y(point.value) / H) * plot.clientHeight - 12}px`;
+  }
+  plot.addEventListener("pointermove", (event) => {
+    const box = plot.getBoundingClientRect();
+    const at = ((event.clientX - box.left) / box.width) * W;
+    let best = 0;
+    points.forEach((_, i) => { if (Math.abs(x(i) - at) < Math.abs(x(best) - at)) best = i; });
+    show(best);
+  });
+  plot.addEventListener("pointerleave", () => show(-1));
+  plot.addEventListener("blur", () => show(-1));
+  plot.addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    show(Math.min(Math.max(active + step, 0), last));
+  });
+  return el("section", { class: "card" }, el("h2", {}, title),
+    el("p", { class: "muted" }, subtitle),
+    el("div", { class: "chart" }, plot, tip),
+    el("p", { class: "muted" }, `Pointillés : usage normal (${format(normal, "score")}).`));
+}
+
+function table(item) {
+  const cells = (tag, values) => el("tr", {},
+    ...values.map((value) => el(tag, tag === "th" ? { scope: "col" } : {}, value)));
+  return el("details", { class: "card" }, el("summary", {}, "Voir les valeurs en tableau"),
+    el("div", { class: "scroll" }, el("table", {},
+      el("thead", {}, cells("th", ["Mesure", "Normal", "Actuel", "État"])),
+      el("tbody", {}, ...item.measures.map((m) => cells("td", [m.label,
+        format(m.normal, m.unit), format(m.current, m.unit),
+        m.changed === null ? "Provisoire" : m.changed ? "A changé" : "Stable"]))))));
+}
+
+function render(item) {
+  view.replaceChildren(verdict(item));
+  if (!item.measures.length) return;
+  view.append(
+    el("div", { class: "measures" }, ...item.measures.map(measureCard)),
+    el("p", { class: "muted key" },
+      el("span", {}, el("i", { class: "dot" }), "Moyenne actuelle"),
+      el("span", {}, el("i"), "Zone habituelle (la moitié des recherches normales)")));
+  if (item.days.length > 1)
+    view.append(chart("Qualité au fil des jours",
+      "Moyenne quotidienne du premier résultat.",
+      item.days.map((d) => ({ value: d.score, at: Date.parse(d.date),
+        short: formatDay(d.date),
+        label: `${formatDay(d.date)} · ${plural(d.count)}` })), item.normal, true));
+  const first = item.count - item.points.length + 1;
+  view.append(chart("Qualité de chaque recherche",
+    "Un point par recherche, de la plus ancienne à la plus récente.",
+    item.points.map((value, i) => ({ value, at: i, short: `n° ${first + i}`,
+      label: `Recherche n° ${first + i}` })), item.normal, false), table(item));
+}
+
+const tabs = data.views.map((item, index) => {
+  const tab = el("button", { role: "tab", type: "button", id: `tab-${index}`,
+    "aria-controls": "view" }, item.title);
+  tab.addEventListener("click", () => select(index));
+  return tab;
+});
+let selected = 0;
+function select(index) {
+  selected = index;
+  tabs.forEach((tab, i) => {
+    tab.setAttribute("aria-selected", i === index);
+    tab.tabIndex = i === index ? 0 : -1;
+  });
+  view.setAttribute("aria-labelledby", `tab-${index}`);
+  history.replaceState(null, "", `#${index + 1}`);
+  render(data.views[index]);
+}
+tablist.append(...tabs);
+tablist.addEventListener("keydown", (event) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (!step) return;
+  const next = (tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length;
+  tabs[next].focus();
+  select(next);
+});
+let width = view.clientWidth;
+addEventListener("resize", () => {
+  if (view.clientWidth === width) return;
+  width = view.clientWidth;
+  render(data.views[selected]);
+});
+document.getElementById("updated").textContent = `Mis à jour le ${data.updated}.`;
+select(Math.min(Math.max((parseInt(location.hash.slice(1), 10) || 1) - 1, 0),
+  tabs.length - 1));
+</script>
+</body>
+</html>

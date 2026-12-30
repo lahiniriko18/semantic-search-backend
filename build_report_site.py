@@ -1,51 +1,36 @@
-"""Crée le site des rapports : recherches en ligne et deux démonstrations."""
+"""Crée le site de surveillance : tableau de bord et rapports Evidently."""
 
 import argparse
 from datetime import UTC, datetime
-from html import escape
 from pathlib import Path
 
-from config import MONITORING_DIR
-from monitor import NotEnoughSearches, create_report
+import pandas as pd
 
-PAGE = """<!doctype html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Surveillance de la recherche sémantique</title>
-<style>
-body {{ font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 3rem auto;
-  padding: 0 1rem; color: #1e293b; }}
-section {{ border-top: 1px solid #cbd5e1; padding: 1rem 0; }}
-h2 {{ font-size: 1.1rem; margin: 0; }}
-p {{ margin: .25rem 0; }}
-.note {{ color: #64748b; }}
-</style>
-</head>
-<body>
-<h1>Surveillance de la recherche sémantique</h1>
-<p>Chaque rapport compare des recherches à un usage normal. Une dérive indique que
-les recherches ont changé. Le texte des recherches n'est jamais enregistré.</p>
-{sections}
-<p class="note">Mis à jour le {date} (UTC)</p>
-</body>
-</html>
-"""
+from config import MONITORING_DIR, REFERENCE_PATH
+from dashboard import build_view, render
+from monitor import MIN_SEARCHES, NotEnoughSearches, create_report
 
 
-def section(title: str, note: str, searches_path: Path, report_path: Path) -> str:
-    try:
-        result = str(create_report(searches_path, report_path))
-        link = f'<p><a href="{report_path.name}">Ouvrir le rapport Evidently</a></p>'
-    except FileNotFoundError:
-        result, link = "Mesures indisponibles : l'API n'a pas répondu", ""
-    except NotEnoughSearches as error:
-        result, link = f"Pas encore assez de données. {error}", ""
-    print(f"{title} : {result}")
-    return (
-        f'<section><h2>{escape(title)}</h2><p class="note">{escape(note)}</p>'
-        f"<p><strong>{escape(result)}</strong></p>{link}</section>"
+def view(title: str, note: str, searches_path: Path, report_path: Path) -> dict:
+    searches = pd.read_csv(searches_path) if searches_path.exists() else None
+    drifted, detected, report = None, False, None
+    if searches is not None:
+        try:
+            result = create_report(searches_path, report_path)
+            drifted, detected = result.drifted, result.detected
+            report = report_path.name
+            print(f"{title} : {result}")
+        except NotEnoughSearches as error:
+            print(f"{title} : {error}")
+    return build_view(
+        title,
+        note,
+        searches,
+        pd.read_csv(REFERENCE_PATH),
+        MIN_SEARCHES,
+        drifted,
+        detected,
+        report,
     )
 
 
@@ -56,29 +41,28 @@ def main() -> None:
     options = parser.parse_args()
     options.site.mkdir(parents=True, exist_ok=True)
 
-    sections = [
-        section(
+    views = [
+        view(
             "Recherches en ligne",
-            "Vraies recherches des visiteurs.",
+            "Vraies recherches des visiteurs :",
             options.recherches,
             options.site / "production.html",
         ),
-        section(
-            "Démonstration : recherches habituelles",
-            "Requêtes simulées sur des sujets du corpus.",
+        view(
+            "Démo : usage habituel",
+            "Recherches simulées sur des sujets des documents :",
             MONITORING_DIR / "demo_habituelle.csv",
             options.site / "demo_habituelle.html",
         ),
-        section(
-            "Démonstration : recherches hors sujet",
-            "Requêtes simulées sur des sujets absents du corpus.",
+        view(
+            "Démo : hors sujet",
+            "Recherches simulées sur des sujets absents des documents :",
             MONITORING_DIR / "demo_hors_sujet.csv",
             options.site / "demo_hors_sujet.html",
         ),
     ]
-    date = datetime.now(UTC).strftime("%d/%m/%Y à %H:%M")
-    page = PAGE.format(sections="\n".join(sections), date=date)
-    (options.site / "index.html").write_text(page, encoding="utf-8")
+    updated_at = datetime.now(UTC).strftime("%d/%m/%Y à %H:%M (UTC)")
+    (options.site / "index.html").write_text(render(views, updated_at), "utf-8")
 
 
 if __name__ == "__main__":

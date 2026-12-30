@@ -20,6 +20,8 @@ COLUMNS = ["score_premier", "score_moyen", "nombre_mots", "mots_connus"]
 MIN_SEARCHES = 20
 # Dérive globale si au moins la moitié des mesures ont changé.
 DRIFT_SHARE = 0.5
+# Seuil d'Evidently pour une mesure, avec peu de données.
+P_VALUE = 0.05
 
 
 class NotEnoughSearches(ValueError):
@@ -29,16 +31,16 @@ class NotEnoughSearches(ValueError):
 @dataclass(frozen=True)
 class DriftResult:
     search_count: int
-    drifted_count: int
+    drifted: frozenset[str]
 
     @property
     def detected(self) -> bool:
-        return self.drifted_count / len(COLUMNS) >= DRIFT_SHARE
+        return len(self.drifted) / len(COLUMNS) >= DRIFT_SHARE
 
     def __str__(self) -> str:
         verdict = "Dérive détectée" if self.detected else "Pas de dérive"
         return (
-            f"{verdict} : {self.drifted_count} mesure(s) sur {len(COLUMNS)} "
+            f"{verdict} : {len(self.drifted)} mesure(s) sur {len(COLUMNS)} "
             f"ont changé ({self.search_count} recherches)"
         )
 
@@ -61,11 +63,24 @@ def create_report(searches_path: Path, report_path: Path) -> DriftResult:
     return DriftResult(len(searches), drifted_columns(json.loads(result.json())))
 
 
-def drifted_columns(report: dict) -> int:
-    for metric in report["metrics"]:
-        if metric["metric_name"].startswith("DriftedColumnsCount"):
-            return int(metric["value"]["count"])
-    raise RuntimeError("Le rapport Evidently ne contient pas le nombre de dérives.")
+def drifted_columns(report: dict) -> frozenset[str]:
+    """Mesures signalées par Evidently, d'après leur probabilité (p-value)."""
+    values = {metric["metric_name"]: metric["value"] for metric in report["metrics"]}
+    drifted = frozenset(
+        column
+        for column in COLUMNS
+        for name, value in values.items()
+        if name.startswith(f"ValueDrift(column={column},") and value < P_VALUE
+    )
+    expected = next(
+        value["count"]
+        for name, value in values.items()
+        if name.startswith("DriftedColumnsCount")
+    )
+    # Garde-fou : le format du rapport peut changer avec la version d'Evidently.
+    if len(drifted) != expected:
+        raise RuntimeError(f"Dérives lues : {len(drifted)}, attendues : {expected}")
+    return drifted
 
 
 def main() -> None:
