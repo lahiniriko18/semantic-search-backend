@@ -89,6 +89,11 @@ class KeywordEngine:
             dtype=float,
         )
 
+    def known_share(self, query: str) -> float:
+        """Part des mots de la requête présents quelque part dans le corpus."""
+        words = set(tokenize(query))
+        return len(words & self._idf.keys()) / max(len(words), 1)
+
     def _score(self, words: set[str], position: int) -> float:
         counts = self._word_counts[position]
         length_ratio = self._lengths[position] / self._average_length
