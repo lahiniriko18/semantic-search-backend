@@ -24,6 +24,13 @@ RETRAIN_EVERY = int(os.getenv("RETRAIN_EVERY", "10"))
 # Protège l'export des avis, qui contiennent le texte des requêtes. Vide : désactivé.
 EXPORT_TOKEN = os.getenv("EXPORT_TOKEN", "")
 
+# Lance une version DVC sur GitHub après chaque réentraînement. Vide : désactivé.
+DVC_TRIGGER_TOKEN = os.getenv("DVC_TRIGGER_TOKEN", "").strip()
+DVC_WORKFLOW_URL = (
+    "https://api.github.com/repos/lahiniriko18/semantic-search-backend"
+    "/actions/workflows/dvc.yml/dispatches"
+)
+
 # Nombre de mesures publiées pour la surveillance.
 MONITORED_SEARCHES = 1000
 
