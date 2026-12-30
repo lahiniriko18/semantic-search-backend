@@ -28,6 +28,12 @@ RUN python build_index.py
 
 COPY . .
 
+# Avec plusieurs threads de calcul, le démarrage se bloquait sur l'hébergeur (Altare).
+ENV OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    TOKENIZERS_PARALLELISM=false
+
 # Seul le dossier d'état (avis et modèle appris) est modifiable par l'API.
 RUN useradd --system --no-create-home app \
     && chmod -R go-w /app \
