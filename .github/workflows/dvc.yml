@@ -1,0 +1,77 @@
+name: DVC
+
+on:
+  workflow_dispatch:
+  # Ne s'exécute que si ce fichier est sur la branche par défaut du dépôt.
+  schedule:
+    - cron: "0 4 * * *"
+
+permissions:
+  contents: read
+
+# Deux versions créées en même temps se gêneraient.
+concurrency:
+  group: dvc
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check secrets
+        env:
+          DATA_DEPLOY_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
+          EXPORT_TOKEN: ${{ secrets.EXPORT_TOKEN }}
+        run: |
+          for name in DATA_DEPLOY_KEY EXPORT_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret GitHub manquant : $name"
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v7
+        with:
+          ref: develop
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/semantic-search-data
+          ssh-key: ${{ secrets.DATA_DEPLOY_KEY }}
+          path: storage
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-mlops.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          # À part : DVC et l'API n'ont pas à partager leurs versions.
+          pipx install "$(grep '^dvc==' requirements-mlops.txt)"
+
+      - name: Create version
+        env:
+          EXPORT_TOKEN: ${{ secrets.EXPORT_TOKEN }}
+          FEEDBACK_URL: https://semantic-search-backend.go.altare.global/feedback/export
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash version_data.sh storage
+
+  # Chaque jour, monitoring.yml se lance déjà tout seul.
+  dashboard:
+    needs: version
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/monitoring.yml

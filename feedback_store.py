@@ -42,6 +42,10 @@ class FeedbackStore:
                 for row in csv.DictReader(file)
             ]
 
+    def export(self) -> bytes:
+        with self._lock:
+            return self._path.read_bytes()
+
     def _append(self, row: list[str | int]) -> None:
         with self._path.open("a", encoding="utf-8", newline="") as file:
             csv.writer(file).writerow(row)

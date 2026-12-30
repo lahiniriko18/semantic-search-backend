@@ -144,6 +144,29 @@ def daily_scores(searches: pd.DataFrame) -> list[dict]:
     ]
 
 
+def build_versions_view(versions: list[dict]) -> dict:
+    """Décrit l'onglet des versions DVC du modèle."""
+    view = {"title": "Versions du modèle", "versions": versions, "report": None}
+    if not versions:
+        return view | {
+            "status": "unavailable",
+            "headline": "Aucune version enregistrée",
+            "advice": "DVC enregistre une version chaque jour où les avis changent.",
+            "note": "",
+        }
+    last = versions[-1]
+    return view | {
+        "status": "normal",
+        "headline": "Nouveau modèle accepté"
+        if last["accepted"]
+        else "Modèle précédent conservé",
+        "advice": "Il est au moins aussi bon que le précédent."
+        if last["accepted"]
+        else "Le nouveau modèle était moins bon : il n'a pas été gardé.",
+        "note": f"Dernière version : {last['id']}, avec {last['votes']} avis.",
+    }
+
+
 def render(views: list[dict], updated_at: str) -> str:
     data = json.dumps({"updated": updated_at, "views": views}, ensure_ascii=False)
     # « < » est échappé : aucune donnée ne peut fermer la balise <script>.
