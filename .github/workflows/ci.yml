@@ -117,3 +117,12 @@ jobs:
           echo "Dernière réponse : $(printf %s "$health" | tail -c 300)"
           echo "::error::La version $GITHUB_SHA n'est pas en ligne après 30 minutes."
           exit 1
+
+  # Met à jour la page des rapports Evidently avec la version en ligne.
+  monitoring:
+    needs: deploy
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/monitoring.yml
