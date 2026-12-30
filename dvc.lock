@@ -61,8 +61,8 @@ stages:
       size: 3066
     - path: state/feedback.csv
       hash: md5
-      md5: 192854f0c649b8d059992ecbf1aaf8f9
-      size: 215
+      md5: e67fea8b88780cbb0dcb8d3e7f14bf54
+      size: 899
     - path: train.py
       hash: md5
       md5: dee5893aaa358e0b81ffb9feb302eb3e
@@ -70,8 +70,8 @@ stages:
     outs:
     - path: metrics.json
       hash: md5
-      md5: c66ea7117199210d1f768a7a169d025d
-      size: 166
+      md5: bc70e05fe7ade417f4f38d1d7a55b9b7
+      size: 167
     - path: state/ranker.pkl
       hash: md5
       md5: ef73a9fc73099defe04048228ad3e99b
