@@ -41,7 +41,9 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 ├── evaluation.py           # requêtes de test et mesures
 ├── train.py                # réentraînement manuel
 ├── experiment_tracking.py  # envoi des entraînements à MLflow
-├── dvc.yaml                # étapes reproductibles : index puis entraînement
+├── search_log.py           # mesures des recherches, sans leur texte
+├── build_monitoring_data.py # mesures de référence et de démonstration
+├── dvc.yaml                # étapes reproductibles : index, entraînement, référence
 ├── metrics.json            # derniers scores, écrits par train.py
 ├── main.py                 # API FastAPI
 ├── evaluate.py             # comparaison des trois méthodes
@@ -302,6 +304,21 @@ git add state/feedback.csv.dvc dvc.lock metrics.json
 `dvc repro` ne relance que les étapes dont les données ou le code ont changé. `dvc metrics diff` compare les scores avec ceux du dernier commit.
 
 Les fichiers eux-mêmes restent dans `.dvc/cache`, sur votre ordinateur, tant qu'aucun stockage distant n'est configuré (`dvc remote add`). Après un nouveau clone sans stockage distant, lancez `python build_index.py` puis `python train.py` pour les recréer, sans les anciens avis.
+
+## Mesures pour la surveillance
+
+`/health` indique que l'API est allumée, pas que ses réponses sont encore bonnes. L'API mesure donc chaque recherche, pour pouvoir repérer une **dérive** : par exemple, des utilisateurs qui cherchent des sujets absents du corpus.
+
+À chaque appel de `/search`, l'API ajoute une ligne à `state/searches.csv`. **Le texte de la requête n'est pas enregistré**, seulement des mesures :
+
+| Colonne         | Signification                                                 |
+| --------------- | ------------------------------------------------------------- |
+| `score_premier` | Similarité cosinus du meilleur document                       |
+| `score_moyen`   | Similarité moyenne des 5 meilleurs documents                  |
+| `nombre_mots`   | Nombre de mots, sans les mots vides                           |
+| `mots_connus`   | Part des mots de la requête présents dans le corpus           |
+
+`python build_monitoring_data.py` calcule les mêmes mesures sur les requêtes de `data/training_queries.csv` (la référence) et sur deux jeux de recherches **simulées**, habituelles et hors sujet. Les résultats sont dans `data/monitoring/`.
 
 ## Évaluation
 

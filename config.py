@@ -6,11 +6,16 @@ DOCUMENTS_PATH = DATA_DIR / "documents.csv"
 CLEAN_PATH = DATA_DIR / "clean.csv"
 INDEX_PATH = DATA_DIR / "index.faiss"
 TRAINING_QUERIES_PATH = DATA_DIR / "training_queries.csv"
+OFF_TOPIC_QUERIES_PATH = DATA_DIR / "off_topic_queries.csv"
+MONITORING_DIR = DATA_DIR / "monitoring"
+REFERENCE_PATH = MONITORING_DIR / "reference.csv"
 
 # Données produites pendant l'utilisation : à conserver entre deux déploiements.
 STATE_DIR = Path(os.getenv("STATE_DIR", Path(__file__).resolve().parent / "state"))
 FEEDBACK_PATH = STATE_DIR / "feedback.csv"
 RANKER_PATH = STATE_DIR / "ranker.pkl"
+SEARCH_LOG_PATH = STATE_DIR / "searches.csv"
+REPORT_PATH = STATE_DIR / "rapport.html"
 METRICS_PATH = Path(__file__).resolve().parent / "metrics.json"
 
 # Nombre de nouveaux avis qui déclenche un réentraînement.

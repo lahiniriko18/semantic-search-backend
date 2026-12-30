@@ -15,6 +15,7 @@ from config import (
     MAX_RESULT_COUNT,
     RANKER_PATH,
     RETRAIN_EVERY,
+    SEARCH_LOG_PATH,
     SEARCH_RATE_LIMIT,
 )
 from feedback_store import Feedback, FeedbackStore
@@ -30,6 +31,7 @@ from schemas import (
     SearchResult,
 )
 from search_engine import Match, SearchEngine
+from search_log import SearchLog, record_search
 
 
 @asynccontextmanager
@@ -43,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.engine = engine
     app.state.feedback_store = store
     app.state.trainer = trainer
+    app.state.search_log = SearchLog(SEARCH_LOG_PATH)
     yield
 
 
@@ -73,6 +76,10 @@ def get_trainer(request: Request) -> RankerTrainer:
     return request.app.state.trainer
 
 
+def get_search_log(request: Request) -> SearchLog:
+    return request.app.state.search_log
+
+
 Engine = Annotated[HybridEngine, Depends(get_engine)]
 SearchQuery = Annotated[QueryText, Query(description="Requête en langage naturel")]
 ResultCount = Annotated[int, Query(ge=1, le=MAX_RESULT_COUNT)]
@@ -87,8 +94,14 @@ def to_results(matches: list[Match]) -> list[SearchResult]:
 
 @app.get("/search", dependencies=[Depends(search_limiter)])
 def search(
-    engine: Engine, q: SearchQuery, k: ResultCount = DEFAULT_RESULT_COUNT
+    engine: Engine,
+    search_log: Annotated[SearchLog, Depends(get_search_log)],
+    background_tasks: BackgroundTasks,
+    q: SearchQuery,
+    k: ResultCount = DEFAULT_RESULT_COUNT,
 ) -> list[SearchResult]:
+    # Après la réponse : la surveillance ne ralentit pas la recherche.
+    background_tasks.add_task(record_search, engine, search_log, q)
     return to_results(engine.search(q, k))
 
 

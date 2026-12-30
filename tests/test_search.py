@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 import faiss
 import numpy as np
@@ -8,8 +10,9 @@ from fastapi.testclient import TestClient
 from config import APP_VERSION, MAX_QUERY_LENGTH, MAX_RESULT_COUNT
 from hybrid_engine import HybridEngine
 from keyword_engine import KeywordEngine
-from main import app, get_engine
+from main import app, get_engine, get_search_log
 from search_engine import SearchEngine
+from search_log import SearchLog
 
 VECTORS = np.array([[1, 0], [0.6, 0.8], [0, 1]], dtype="float32")
 DOCUMENTS = pd.DataFrame({"id": [10, 11, 12], "texte": ["a", "b", "c"]})
@@ -36,7 +39,12 @@ class SearchApiTest(unittest.TestCase):
                 pd.DataFrame({"id": [10, 11], "texte": ["Un chat dort", "Le chien"]})
             ),
         )
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.search_log_path = Path(directory.name) / "searches.csv"
+        search_log = SearchLog(self.search_log_path)
         app.dependency_overrides[get_engine] = lambda: engine
+        app.dependency_overrides[get_search_log] = lambda: search_log
         self.addCleanup(app.dependency_overrides.clear)
         # Sans gestionnaire de contexte, le lifespan (vrai modèle) n'est pas exécuté.
         self.client = TestClient(app)
@@ -52,6 +60,24 @@ class SearchApiTest(unittest.TestCase):
             [
                 {"id": 10, "texte": "a", "score": 1.0},
                 {"id": 11, "texte": "b", "score": 0.6},
+            ],
+        )
+
+    def test_searches_are_measured_without_their_text(self) -> None:
+        self.client.get("/search", params={"q": "un chat secret"})
+        self.client.get("/search", params={"q": "a"})  # refusée, donc non mesurée
+        content = self.search_log_path.read_text(encoding="utf-8")
+        self.assertNotIn("secret", content)
+        rows = pd.read_csv(self.search_log_path)
+        self.assertEqual(
+            rows.drop(columns="date").to_dict("records"),
+            [
+                {
+                    "score_premier": 1.0,
+                    "score_moyen": 0.533,
+                    "nombre_mots": 2,
+                    "mots_connus": 0.5,
+                }
             ],
         )
 

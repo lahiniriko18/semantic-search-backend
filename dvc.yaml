@@ -29,3 +29,20 @@ stages:
     metrics:
       - metrics.json:
           cache: false
+
+  monitoring_data:
+    cmd: python build_monitoring_data.py
+    deps:
+      - build_monitoring_data.py
+      - data/clean.csv
+      - data/index.faiss
+      - data/off_topic_queries.csv
+      - data/training_queries.csv
+      - evaluation.py
+      - keyword_engine.py
+      - search_engine.py
+      - search_log.py
+    outs:
+      # Petits fichiers de mesures, sans texte de requête : versionnés par Git.
+      - data/monitoring:
+          cache: false
