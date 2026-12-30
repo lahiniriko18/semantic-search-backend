@@ -94,57 +94,26 @@ jobs:
       - name: Push image
         run: docker push --all-tags "$IMAGE"
 
-  # Demande à Altare d'installer l'image qui vient d'être publiée.
+  # Altare installe lui-même la nouvelle image (« Update automatically », toutes les
+  # 15 minutes). Ce job n'est vert que si la version de ce commit répond en ligne.
   deploy:
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions: {}
     env:
-      ALTARE_APP: Semantic search backend
       HEALTH_URL: https://semantic-search-backend.go.altare.global/health
     steps:
-      - name: Install Altare CLI
-        env:
-          ALTR_VERSION: 0.8.1
-          ALTR_INSTALL_DIR: ${{ runner.temp }}/altr
-        # Pas de `curl | sh` : un téléchargement raté passerait pour une réussite.
-        run: |
-          for attempt in 1 2 3 4 5; do
-            curl -fsSL --max-time 60 https://altare.gg/install.sh -o install.sh \
-              && sh install.sh && exit 0
-            echo "Installation $attempt sur 5 échouée."
-            if [ "$attempt" -lt 5 ]; then sleep $((attempt * 10)); fi
-          done
-          echo "::error::Impossible d'installer l'outil Altare."
-          exit 1
-
-      - name: Redeploy
-        env:
-          ALTARE_TOKEN: ${{ secrets.ALTARE_TOKEN }}
-        run: |
-          if [ -z "$ALTARE_TOKEN" ]; then
-            echo "::error::Le secret ALTARE_TOKEN est absent (voir le README)."
-            exit 1
-          fi
-          # Altare refuse parfois une demande quand il est surchargé.
-          for attempt in 1 2 3 4 5; do
-            "$RUNNER_TEMP/altr/altr" docker redeploy "$ALTARE_APP" && exit 0
-            echo "Tentative $attempt sur 5 refusée."
-            if [ "$attempt" -lt 5 ]; then sleep $((attempt * 20)); fi
-          done
-          echo "::error::Altare a refusé le déploiement 5 fois."
-          exit 1
-
-      # L'ancienne version peut encore répondre : on attend celle de ce commit.
       - name: Wait for the new version
         run: |
           for _ in $(seq 60); do
-            health=$(curl -sS --max-time 10 "$HEALTH_URL" || true)
+            # Réponse suivie du code HTTP, sur une seule ligne.
+            health=$(curl -sS --max-time 10 -w ' HTTP %{http_code}' "$HEALTH_URL" | tr '\n' ' ' || true)
             case "$health" in
               *"\"version\":\"$GITHUB_SHA\""*) echo "En ligne : $health"; exit 0 ;;
             esac
-            sleep 10
+            sleep 30
           done
-          echo "::error::La version $GITHUB_SHA n'est pas en ligne après 10 minutes."
+          echo "Dernière réponse : $(printf %s "$health" | tail -c 300)"
+          echo "::error::La version $GITHUB_SHA n'est pas en ligne après 30 minutes."
           exit 1
