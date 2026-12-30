@@ -1,5 +1,6 @@
 import csv
 import threading
+from collections import deque
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
@@ -58,6 +59,16 @@ class SearchLog:
                 if is_new:
                     writer.writeheader()
                 writer.writerow({"date": date, **asdict(stats)})
+
+    def recent(self, count: int) -> str:
+        """Dernières mesures, au format CSV avec la ligne de titres."""
+        header = ",".join(COLUMNS) + "\n"
+        with self._lock:
+            if not self._path.exists():
+                return header
+            with self._path.open(encoding="utf-8") as file:
+                next(file, None)
+                return header + "".join(deque(file, maxlen=count))
 
 
 def record_search(engine: HybridEngine, log: SearchLog, query: str) -> None:

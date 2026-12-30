@@ -1,5 +1,7 @@
 import tempfile
 import unittest
+from dataclasses import replace
+from io import StringIO
 from pathlib import Path
 
 import pandas as pd
@@ -33,6 +35,14 @@ class SearchLogTest(unittest.TestCase):
             sorted(p.name for p in self.path.parent.iterdir()),
             ["searches.csv", "searches.old.csv"],
         )
+
+    def test_recent_returns_the_last_measures_with_a_header(self) -> None:
+        log = SearchLog(self.path)
+        self.assertEqual(log.recent(2), ",".join(COLUMNS) + "\n")
+        for count in (1, 2, 3):
+            log.add(replace(STATS, nombre_mots=count))
+        rows = pd.read_csv(StringIO(log.recent(2)))
+        self.assertEqual(rows["nombre_mots"].tolist(), [2, 3])
 
 
 if __name__ == "__main__":

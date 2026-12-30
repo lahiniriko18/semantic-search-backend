@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from config import (
     CORS_ORIGIN_REGEX,
@@ -13,6 +13,7 @@ from config import (
     FEEDBACK_PATH,
     FEEDBACK_RATE_LIMIT,
     MAX_RESULT_COUNT,
+    MONITORED_SEARCHES,
     RANKER_PATH,
     RETRAIN_EVERY,
     SEARCH_LOG_PATH,
@@ -112,6 +113,16 @@ def compare(
     return ComparisonResult(
         semantique=to_results(engine.semantic.search(q, k)),
         mots_cles=to_results(engine.keywords.search(q, k)),
+    )
+
+
+# Public : uniquement des chiffres et des dates, jamais le texte des requêtes.
+@app.get("/monitoring/searches", dependencies=[Depends(search_limiter)])
+def monitored_searches(
+    search_log: Annotated[SearchLog, Depends(get_search_log)],
+) -> PlainTextResponse:
+    return PlainTextResponse(
+        search_log.recent(MONITORED_SEARCHES), media_type="text/csv"
     )
 
 
