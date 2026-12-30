@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from config import MAX_QUERY_LENGTH, MAX_RESULT_COUNT
+from config import APP_VERSION, MAX_QUERY_LENGTH, MAX_RESULT_COUNT
 from hybrid_engine import HybridEngine
 from keyword_engine import KeywordEngine
 from main import app, get_engine
@@ -104,7 +104,7 @@ class SearchApiTest(unittest.TestCase):
     def test_health(self) -> None:
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"status": "hello world"})
+        self.assertEqual(response.json(), {"status": "hello world", "version": APP_VERSION})
 
     def test_home_redirects_to_docs(self) -> None:
         response = self.client.get("/", follow_redirects=False)

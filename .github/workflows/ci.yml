@@ -67,6 +67,7 @@ jobs:
         with:
           context: .
           load: true
+          build-args: APP_VERSION=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
@@ -92,3 +93,42 @@ jobs:
 
       - name: Push image
         run: docker push --all-tags "$IMAGE"
+
+  # Demande à Altare d'installer l'image qui vient d'être publiée.
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    env:
+      ALTARE_APP: Semantic search backend
+      HEALTH_URL: https://semantic-search-backend.go.altare.global/health
+    steps:
+      - name: Install Altare CLI
+        env:
+          ALTR_VERSION: 0.8.1
+          ALTR_INSTALL_DIR: ${{ runner.temp }}/altr
+        run: curl -fsSL https://altare.gg/install.sh | sh
+
+      - name: Redeploy
+        env:
+          ALTARE_TOKEN: ${{ secrets.ALTARE_TOKEN }}
+        run: |
+          if [ -z "$ALTARE_TOKEN" ]; then
+            echo "::error::Le secret ALTARE_TOKEN est absent (voir le README)."
+            exit 1
+          fi
+          "$RUNNER_TEMP/altr/altr" docker redeploy "$ALTARE_APP"
+
+      # L'ancienne version peut encore répondre : on attend celle de ce commit.
+      - name: Wait for the new version
+        run: |
+          for _ in $(seq 60); do
+            health=$(curl -sS --max-time 10 "$HEALTH_URL" || true)
+            case "$health" in
+              *"\"version\":\"$GITHUB_SHA\""*) echo "En ligne : $health"; exit 0 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::La version $GITHUB_SHA n'est pas en ligne après 10 minutes."
+          exit 1

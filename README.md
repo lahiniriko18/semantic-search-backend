@@ -123,7 +123,7 @@ Pour autoriser un frontend déployé ailleurs, ajoutez `-e CORS_ORIGINS=https://
 
 ## Déployer sur Altare
 
-À chaque push sur `develop` (donc à chaque pull request fusionnée), GitHub Actions lance les tests, construit l'image, vérifie qu'elle répond à une recherche, puis la publie sur `ghcr.io/lahiniriko18/semantic-search-backend:latest`.
+À chaque push sur `develop` (donc à chaque pull request fusionnée), GitHub Actions lance les tests, construit l'image, vérifie qu'elle répond à une recherche, puis la publie sur `ghcr.io/lahiniriko18/semantic-search-backend:latest`. Le job `deploy` demande ensuite à Altare de l'installer, et attend que `/health` affiche la version de ce commit.
 
 Dans Altare, choisissez **New app → Docker image** :
 
@@ -133,8 +133,15 @@ Dans Altare, choisissez **New app → Docker image** :
 | Port                 | `8000`                                                |
 | Data folder          | `/app/state` (avis et classement appris)              |
 | Start command        | vide : la commande est dans le `Dockerfile`           |
-| Variables            | `CORS_ORIGINS=https://mon-frontend.example`           |
-| Update automatically | activé : Altare cherche une nouvelle image toutes les 15 minutes |
+| Variables            | aucune                                                |
+| Update automatically | désactivé : le job `deploy` s'en charge               |
+
+Le job `deploy` a besoin d'un jeton :
+
+1. Dans Altare, **Team → Settings → API tokens → Create token** : choisissez **Deploy from CI**, et limitez-le à cette application.
+2. Dans GitHub, **Settings → Secrets and variables → Actions → New repository secret** : nommez-le `ALTARE_TOKEN`.
+
+Ne placez jamais ce jeton dans le code.
 
 Pour revenir à une version précédente, remplacez `latest` par l'identifiant complet du commit voulu.
 
@@ -197,7 +204,7 @@ La recherche par mots-clés utilise BM25 : elle ne renvoie que les documents con
 
 ### `GET /health`
 
-Renvoie `{"status": "hello world"}` quand l'API est prête, c'est-à-dire une fois l'index et le modèle chargés. Docker s'en sert pour surveiller le conteneur.
+Renvoie `{"status": "hello world", "version": "..."}` quand l'API est prête, c'est-à-dire une fois l'index et le modèle chargés. Docker s'en sert pour surveiller le conteneur. `version` est l'identifiant du commit de l'image (`dev` en local).
 
 ## Limite de requêtes
 

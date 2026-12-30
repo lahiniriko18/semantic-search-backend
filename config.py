@@ -21,6 +21,9 @@ RETRAIN_EVERY = int(os.getenv("RETRAIN_EVERY", "10"))
 SEARCH_RATE_LIMIT = int(os.getenv("SEARCH_RATE_LIMIT", "60"))
 FEEDBACK_RATE_LIMIT = int(os.getenv("FEEDBACK_RATE_LIMIT", "20"))
 
+# Commit à l'origine de l'image, pour savoir quelle version est en ligne.
+APP_VERSION = os.getenv("APP_VERSION", "dev")
+
 MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
 
 MIN_QUERY_LENGTH = 2
