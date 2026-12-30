@@ -45,6 +45,7 @@ requête ──▶ modèle d'embedding ──▶ vecteur ──▶ recherche ─
 ├── build_monitoring_data.py # mesures de référence et de démonstration
 ├── monitor.py              # rapport Evidently
 ├── build_report_site.py    # page web des rapports, publiée par GitHub
+├── dvc_trigger.py          # demande une version DVC après un réentraînement
 ├── version_data.sh         # crée une version DVC en ligne
 ├── model_versions.py       # historique des versions, pour le tableau de bord
 ├── dvc.yaml                # étapes reproductibles : index, entraînement, référence
@@ -139,7 +140,7 @@ Dans Altare, choisissez **New app → Docker image** :
 | Port                 | `8000`                                                |
 | Data folder          | `/app/state` (avis et classement appris)              |
 | Start command        | vide : la commande est dans le `Dockerfile`           |
-| Variables            | `EXPORT_TOKEN` (voir « Versions en ligne »)           |
+| Variables            | `EXPORT_TOKEN`, `DVC_TRIGGER_TOKEN` (voir « Versions en ligne ») |
 | Update automatically | **activé** : Altare cherche une nouvelle image toutes les 15 minutes |
 
 Si le job `deploy` échoue, cliquez sur **Redeploy** dans Altare (**Settings → Image**), puis relancez-le.
@@ -313,7 +314,7 @@ git add state/feedback.csv.dvc dvc.lock metrics.json
 
 ### Versions en ligne
 
-Après chaque déploiement, chaque jour, ou à la demande (**Actions → DVC → Run workflow**), GitHub Actions (`.github/workflows/dvc.yml`) :
+Après chaque réentraînement du backend (tous les 10 avis), chaque déploiement, chaque jour, ou à la demande (**Actions → DVC → Run workflow**), GitHub Actions (`.github/workflows/dvc.yml`) :
 
 1. récupère les avis du backend avec `GET /feedback/export` ;
 2. relance `dvc repro train` : le nouveau modèle n'est gardé que s'il n'est pas moins bon que celui de la version précédente ;
@@ -328,6 +329,7 @@ L'onglet « Versions du modèle » du tableau de bord affiche l'historique. Le m
 2. Créez une clé avec `ssh-keygen -t ed25519 -N "" -C dvc -f ~/.ssh/semantic_data`. Ajoutez `semantic_data.pub` dans **Settings → Deploy keys** de ce dépôt, avec **Allow write access**.
 3. Dans le dépôt du backend, **Settings → Secrets and variables → Actions**, ajoutez `DATA_DEPLOY_KEY` (contenu de `semantic_data`) et `EXPORT_TOKEN` (résultat de `openssl rand -hex 32`).
 4. Dans Altare, ajoutez la variable `EXPORT_TOKEN` avec la même valeur.
+5. Pour le lancement après un réentraînement, créez un jeton GitHub **fine-grained** limité au dépôt du backend, avec la seule permission **Actions : Read and write**. Ajoutez-le dans Altare, dans la variable `DVC_TRIGGER_TOKEN`. À son expiration, l'API continue de fonctionner, et DVC se lance encore chaque jour.
 
 Pour récupérer une version sur votre ordinateur :
 

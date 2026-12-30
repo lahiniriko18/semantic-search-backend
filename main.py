@@ -22,6 +22,7 @@ from config import (
     SEARCH_LOG_PATH,
     SEARCH_RATE_LIMIT,
 )
+from dvc_trigger import request_version
 from feedback_store import Feedback, FeedbackStore
 from hybrid_engine import HybridEngine
 from keyword_engine import KeywordEngine
@@ -155,7 +156,9 @@ def add_feedback(
         raise HTTPException(status_code=404, detail="Document inconnu")
     count = store.add(Feedback(feedback.q, feedback.id, feedback.utile))
     if count % RETRAIN_EVERY == 0:
+        # Exécutées dans cet ordre, après la réponse.
         background_tasks.add_task(trainer.retrain)
+        background_tasks.add_task(request_version)
 
 
 # Pour DVC. Privé : les avis contiennent le texte des requêtes.

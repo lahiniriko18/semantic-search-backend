@@ -9,8 +9,8 @@ stages:
       size: 1223
     - path: config.py
       hash: md5
-      md5: d8f2fd8383c1fef644517b9526a9fa0d
-      size: 2164
+      md5: 38acd23ac43f3068d1dc72f41a8b4546
+      size: 2454
     - path: data/documents.csv
       hash: md5
       md5: d89077309d411bcca257e215f5034b9b
